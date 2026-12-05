@@ -1,0 +1,95 @@
+diff --git a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
+index 8427b7f..15ac75a 100644
+--- a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
++++ b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
+@@ -64,11 +64,17 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+   }
+ 
+   var tabTintColor: UIColor? {
+-    didSet { tabBar.tintColor = tabTintColor }
++    didSet {
++      tabBar.tintColor = tabTintColor
++      updateItemColors()
++    }
+   }
+ 
+   var inactiveTabTintColor: UIColor? {
+-    didSet { tabBar.unselectedItemTintColor = inactiveTabTintColor }
++    didSet {
++      tabBar.unselectedItemTintColor = inactiveTabTintColor
++      updateItemColors()
++    }
+   }
+ 
+   public required init(appContext: AppContext? = nil) {
+@@ -79,6 +85,8 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+ 
+     tabBar.delegate = self
+     tabBar.isTranslucent = true
++    tabBar.barStyle = .black
++    tabBar.overrideUserInterfaceStyle = .dark
+     tabBar.itemPositioning = .fill
+     tabBar.backgroundColor = .clear
+ 
+@@ -102,6 +110,38 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+     iconAnimationTimer?.invalidate()
+   }
+ 
++  /// Keep the system-owned Liquid Glass surface, but explicitly color every
++  /// UIKit item layout so iOS does not replace our gray palette with its
++  /// high-contrast white defaults.
++  private func updateItemColors() {
++    guard let selected = tabTintColor, let inactive = inactiveTabTintColor else { return }
++
++    let appearance = tabBar.standardAppearance
++    let itemAppearances = [
++      appearance.stackedLayoutAppearance,
++      appearance.inlineLayoutAppearance,
++      appearance.compactInlineLayoutAppearance,
++    ]
++    for itemAppearance in itemAppearances {
++      itemAppearance.normal.iconColor = inactive
++      itemAppearance.normal.titleTextAttributes = [.foregroundColor: inactive]
++      itemAppearance.selected.iconColor = selected
++      itemAppearance.selected.titleTextAttributes = [.foregroundColor: selected]
++    }
++    for item in tabBar.items ?? [] {
++      item.setTitleTextAttributes([.foregroundColor: inactive], for: .normal)
++      item.setTitleTextAttributes([.foregroundColor: selected], for: .selected)
++    }
++    tabBar.standardAppearance = appearance
++    tabBar.scrollEdgeAppearance = appearance
++
++    for (index, frames) in animationFrames.enumerated() {
++      if let restingImage = frames.first {
++        setImage(restingImage, forItemAt: index)
++      }
++    }
++  }
++
+   /// Pre-26 only: hide the safe area from the standalone `UITabBar`.
+   ///
+   /// UIKit reserves "lower layout space" wherever the bar overlaps the home
+@@ -171,6 +211,7 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+     }
+ 
+     applySelectedIndex()
++    updateItemColors()
+     setNeedsLayout()
+   }
+ 
+@@ -505,8 +546,12 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+ 
+   private func setImage(_ image: UIImage, forItemAt index: Int) {
+     guard let items = tabBar.items, items.indices.contains(index) else { return }
+-    items[index].image = image
+-    items[index].selectedImage = image
++    items[index].image = inactiveTabTintColor.map {
++      image.withTintColor($0, renderingMode: .alwaysOriginal)
++    } ?? image
++    items[index].selectedImage = tabTintColor.map {
++      image.withTintColor($0, renderingMode: .alwaysOriginal)
++    } ?? image
+   }
+ 
+   private func scrollSelectedTabToTop(animated: Bool) {

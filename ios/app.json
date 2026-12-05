@@ -1,0 +1,107 @@
+{
+  "expo": {
+    "name": "dabloons",
+    "slug": "dabloons",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "dabloons",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "icon": "./assets/dabloons.icon",
+      "bundleIdentifier": "com.gtejas.dabloons",
+      "infoPlist": {
+        "EXDevMenuIsOnboardingFinished": true,
+        "EXDevMenuShowFloatingActionButton": false,
+        "EXDevMenuShowsAtLaunch": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "appleTeamId": "AXU84696SP"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#100F0E"
+        }
+      ],
+      "expo-font",
+      "./plugins/with-ios-27-scenes",
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "DabloonsNetWorth",
+              "displayName": "dabloons",
+              "description": "Your net worth and balance sheet at a glance.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              }
+            },
+            {
+              "name": "DabloonsExpenses",
+              "displayName": "Expenses",
+              "description": "See recent spending patterns at a glance.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              }
+            },
+            {
+              "name": "DabloonsPendingReview",
+              "displayName": "Pending review",
+              "description": "See transactions waiting for reconciliation.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": [
+                  "systemSmall"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "expo-notifications",
+      "expo-sqlite",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "dabloons uses the camera to scan your server's pairing QR code.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

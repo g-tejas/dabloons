@@ -1,0 +1,31 @@
+{
+  "name": "dabloons-server",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "description": "dabloons server: serves the ledger, speaks the dabloons protocol, runs the ledger agent and its connectors, sends push notifications.",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.7.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/pi-schema": "1.7.0",
+    "@fastify/compress": "9.3.1",
+    "@fastify/websocket": "11.3.7",
+    "fastify": "5.12.8",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/qrcode": "1.5.6",
+    "@types/ws": "8.18.2",
+    "typescript": "7.0.2"
+  }
+}

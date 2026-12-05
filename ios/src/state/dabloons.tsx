@@ -1,0 +1,282 @@
+import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+
+import { DabloonsConnection, type SourceStatus } from '@/lib/protocol';
+import { forgetToken, serverToken, serverUrl } from '@/lib/server';
+
+import {
+  type BalanceTotals,
+  type BalanceView,
+  type DayStats,
+  downloadLedger,
+  type HomeStats,
+  type Ledger,
+  loadAccounts,
+  loadBalanceSeries,
+  loadBalanceTotals,
+  loadDayStats,
+  loadExpenseSummary,
+  loadHomeStats,
+  loadPendingSummary,
+  loadTransactions,
+  loadVerifiedDates,
+  openCachedLedger,
+  type SQLiteDatabase,
+} from '@/lib/ledger-db';
+import { today } from '@/lib/format';
+import { toAccountOptions, type AccountOption, type LedgerPoint } from '@/lib/ledger';
+import type { LedgerMeta, Transaction } from '@/lib/types';
+import { syncExpensesWidget } from '@/widgets/sync-expenses-widget';
+import { syncNetWorthWidget } from '@/widgets/sync-net-worth-widget';
+import { syncPendingReviewWidget } from '@/widgets/sync-pending-review-widget';
+
+/**
+ * Everything comes from finance.sqlite, the database the server builds from
+ * the hledger journals (the same one Grafana reads), and the dabloons protocol
+ * (lib/protocol.ts): it says when there is a new snapshot, sends the pending
+ * transactions ready to show, and takes confirms. Confirming is the only change
+ * the app makes itself; every other one goes through the ledger agent (AI tab).
+ */
+
+const VIEWS: BalanceView[] = ['net-worth', 'assets', 'liabilities', 'investments'];
+
+type LedgerData = {
+  db: SQLiteDatabase;
+  meta: LedgerMeta;
+  staged: Transaction[];
+  reconciled: Transaction[];
+  accounts: AccountOption[];
+  balanceSeries: Record<BalanceView, LedgerPoint[]>;
+  verifiedDates: Map<string, string>;
+  /** Per-day totals of reconciled transactions (the timeline heatmap). */
+  dayStats: DayStats;
+  totals: BalanceTotals;
+  /** Home: the last 30 days of spending, net worth inputs, savings rate. */
+  home: HomeStats;
+};
+
+type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
+  /** Home's numbers; null until the ledger has loaded. */
+  home: HomeStats | null;
+  /** The open ledger database, for screens that need their own queries. */
+  db: SQLiteDatabase | null;
+  meta: LedgerMeta | null;
+  loading: boolean;
+  refreshing: boolean;
+  online: boolean;
+  error: string | null;
+  lastUpdated: Date | null;
+  /** The server's sources (Fastmail, IBKR, ...) and how they are doing. */
+  sources: SourceStatus[];
+  refresh: () => Promise<void>;
+  clearError: () => void;
+  /** Sends the confirm (kept until the server answers) and returns at once; settles when the server has done it. */
+  approveTransaction: (transaction: Transaction) => Promise<void>;
+};
+
+const EMPTY_SERIES: Record<BalanceView, LedgerPoint[]> = {
+  'net-worth': [],
+  assets: [],
+  liabilities: [],
+  investments: [],
+};
+
+const EMPTY_DAY_STATS: DayStats = { days: new Map(), maxSpend: 0, maxAmount: 0 };
+const EMPTY_TOTALS: BalanceTotals = {
+  assets: 0,
+  liabilities: 0,
+  netWorth: 0,
+  accountCount: 0,
+  assetAccounts: 0,
+  liabilityAccounts: 0,
+};
+
+const DabloonsContext = createContext<DabloonsState | null>(null);
+
+/** Every query the screens and widgets need, run once per ledger version. */
+async function readLedger(ledger: Ledger) {
+  const { db, meta } = ledger;
+  const [transactions, accounts, verifiedDates, dayStats, totals, expenses, pending, home, ...series] =
+    await Promise.all([
+      loadTransactions(db),
+      loadAccounts(db),
+      loadVerifiedDates(db),
+      loadDayStats(db),
+      loadBalanceTotals(db),
+      loadExpenseSummary(db, today()),
+      loadPendingSummary(db),
+      loadHomeStats(db, today()),
+      ...VIEWS.map((view) => loadBalanceSeries(db, view)),
+    ]);
+  const data: LedgerData = {
+    db,
+    meta,
+    staged: transactions.filter((transaction) => transaction.state === 'staged'),
+    reconciled: transactions.filter((transaction) => transaction.state === 'reconciled'),
+    accounts: toAccountOptions(accounts),
+    balanceSeries: Object.fromEntries(VIEWS.map((view, index) => [view, series[index]])) as Record<
+      BalanceView,
+      LedgerPoint[]
+    >,
+    verifiedDates,
+    dayStats,
+    totals,
+    home,
+  };
+  return { data, expenses, pending };
+}
+
+/**
+ * Close a replaced ledger database once queries already running on it are done.
+ * Screens (Home's widgets, Accounts) may still be reading it when a new version
+ * arrives, and closing it under a running query crashes expo-sqlite natively.
+ */
+function retire(db: SQLiteDatabase) {
+  setTimeout(() => void db.closeAsync().catch(() => undefined), 30_000);
+}
+
+export function DabloonsProvider({ children }: PropsWithChildren) {
+  const [data, setData] = useState<LedgerData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  // The review queue as the server sends it; until it arrives, the database's.
+  const [pending, setPending] = useState<Transaction[] | null>(null);
+  const [sources, setSources] = useState<SourceStatus[]>([]);
+  const connectionRef = useRef<DabloonsConnection | null>(null);
+  // The ledger version on screen; read by the background watch loop, never during render.
+  const versionRef = useRef<string | undefined>(undefined);
+  // The open database, closed (after its queries) when the provider goes away on a server switch.
+  const dbRef = useRef<SQLiteDatabase | null>(null);
+  useEffect(
+    () => () => {
+      if (dbRef.current) retire(dbRef.current);
+    },
+    [],
+  );
+
+  const apply = useCallback(async (ledger: Ledger) => {
+    const { data: next, expenses, pending } = await readLedger(ledger);
+    versionRef.current = next.meta.version;
+    dbRef.current = next.db;
+    setData((previous) => {
+      if (previous && previous.db !== next.db) retire(previous.db);
+      return next;
+    });
+    const updatedAt = new Date(next.meta.loaded_at || Date.now());
+    setLastUpdated(updatedAt);
+    syncNetWorthWidget(next.totals, next.balanceSeries['net-worth'], updatedAt);
+    syncExpensesWidget(expenses, updatedAt);
+    syncPendingReviewWidget(pending);
+  }, []);
+
+  /** Fetch the ledger if the server has a newer version than the one shown. */
+  const sync = useCallback(async () => {
+    try {
+      const ledger = await downloadLedger(versionRef.current);
+      if (ledger) await apply(ledger);
+      setOnline(true);
+      setError(null);
+    } catch (cause) {
+      setOnline(false);
+      setError(cause instanceof Error ? cause.message : 'Could not load the ledger');
+      throw cause;
+    }
+  }, [apply]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const cached = await openCachedLedger().catch(() => null);
+      if (cached && active && !versionRef.current) await apply(cached).catch(() => undefined);
+      await sync().catch(() => undefined);
+      if (active) setLoading(false);
+    })();
+
+    const url = serverUrl();
+    const token = serverToken(url);
+    if (!url || !token) {
+      return () => {
+        active = false;
+      };
+    }
+    let connected = false;
+    const connection = new DabloonsConnection(url, token, {
+      onSnapshot: (snapshot) => {
+        if (snapshot.version !== versionRef.current) void sync().catch(() => undefined);
+      },
+      onPending: ({ transactions }) => setPending(transactions),
+      onSources: setSources,
+      onConnection: (now, closedBy) => {
+        if (closedBy?.code === 4001) forgetToken(url); // unpaired on the server: pair again
+        if (now) {
+          setOnline(true);
+          setError(null);
+        } else if (connected) {
+          // Dropped: the download says whether the server is still there.
+          void sync().catch(() => undefined);
+        }
+        connected = now;
+      },
+    });
+    connectionRef.current = connection;
+    connection.start();
+    return () => {
+      active = false;
+      connection.stop();
+      connectionRef.current = null;
+    };
+  }, [apply, sync]);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      connectionRef.current?.reconnect();
+      await sync();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [sync]);
+
+  const approveTransaction = useCallback((transaction: Transaction): Promise<void> => {
+    const connection = connectionRef.current;
+    if (!connection) return Promise.reject(new Error('Not connected to a server'));
+    const done = connection.confirm(transaction.id, transaction.revision);
+    done.catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Could not confirm the transaction'));
+    return done;
+  }, []);
+
+  const value = useMemo<DabloonsState>(
+    () => ({
+      db: data?.db || null,
+      meta: data?.meta || null,
+      staged: pending ?? data?.staged ?? [],
+      reconciled: data?.reconciled || [],
+      accounts: data?.accounts || [],
+      balanceSeries: data?.balanceSeries || EMPTY_SERIES,
+      verifiedDates: data?.verifiedDates || new Map(),
+      dayStats: data?.dayStats || EMPTY_DAY_STATS,
+      totals: data?.totals || EMPTY_TOTALS,
+      home: data?.home || null,
+      loading,
+      refreshing,
+      online,
+      error,
+      lastUpdated,
+      sources,
+      refresh,
+      clearError: () => setError(null),
+      approveTransaction,
+    }),
+    [approveTransaction, data, error, lastUpdated, loading, online, pending, refresh, refreshing, sources],
+  );
+
+  return <DabloonsContext.Provider value={value}>{children}</DabloonsContext.Provider>;
+}
+
+export function useDabloons() {
+  const value = useContext(DabloonsContext);
+  if (!value) throw new Error('useDabloons must be used inside DabloonsProvider');
+  return value;
+}

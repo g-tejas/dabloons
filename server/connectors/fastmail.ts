@@ -273,7 +273,7 @@ const fastmail: Connector<MailItem, Cursor, Config> = {
 
 export default fastmail;
 
-const MAIL_TASK = `New email arrived. This is an automatic mail run, not a chat: nobody reads your reply, so act on your own, following AGENTS.md as always (in particular: find the transaction an email belongs to before adding one, and everything you add or edit is pending \`!\`).
+const MAIL_TASK = `New email arrived. This is an automatic mail run, not a chat: nobody reads your reply, so act on your own, following your instructions as always (in particular: find the transaction an email belongs to before adding one, and everything you add or edit is pending \`!\`).
 
 Read every email for context; most are not about money and need nothing. One transaction's details often come in several emails: a bank or card alert, a receipt or invoice, an order or shipping update, a refund. For each email about money:
 

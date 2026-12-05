@@ -1,6 +1,6 @@
 /**
  * A comment left on a pending transaction in the app's review: the agent acts
- * on it in a background run (same agent, AGENTS.md and tools as the chat, but
+ * on it in a background run (same agent, instructions and tools as the chat, but
  * not in the chat). Nothing is tracked: the edited transaction stays pending,
  * so it shows up in review again.
  */
@@ -45,7 +45,7 @@ export async function commentOnTransaction(agent: Agent, ledger: Ledger, id: str
   return run;
 }
 
-const TASK = `The user left a comment on a pending transaction while reviewing it in the app. This is a background run, not a chat: nobody reads your reply, so act on it yourself, following AGENTS.md as always.
+const TASK = `The user left a comment on a pending transaction while reviewing it in the app. This is a background run, not a chat: nobody reads your reply, so act on it yourself, following your instructions as always.
 
 The transaction ({where}):
 \`\`\`journal

@@ -34,6 +34,11 @@ thing that writes them. It does five things:
    directory. It edits the journals directly; transactions it adds or edits land as
    pending (`!`) until you confirm them in the app. The app's AI tab is one chat with it.
    Conversations are durable: a run survives a restart or a dropped request.
+   It follows two sets of instructions: the general ones (`server/agent.md`:
+   conventions, pending `!`, reconciling, amortizing) and **your own rules** in
+   `AGENTS.md` in the data directory (your accounts, payees, habits). That file
+   is yours and not in this repo; the agent adds to it when you tell it a rule
+   to keep, and it wins over the general ones.
 4. **Runs the connectors** (`server/connectors/`): each fetches what is new
    from one source and the agent books it as pending transactions. Fastmail
    (new mail, pushed within seconds) and Interactive Brokers (the daily Flex
@@ -57,6 +62,7 @@ The server never touches git; committing the journals is up to your ledger repo
   - `connectors/` — the connectors themselves (one file each) and the guide.
   - `src/credentials.ts`, `src/privileges.ts` — the credential store and dropping root in the container.
   - `src/agent.ts` — the agent: tools, prompt, the chat, background tasks.
+  - `agent.md` — the agent's general instructions (your own rules go in `<data>/AGENTS.md`).
   - `src/pending.ts` — the pending transactions as the app shows them.
   - `src/journal.ts` — edits without AI (confirming a pending transaction).
   - `src/push.ts` — APNs.

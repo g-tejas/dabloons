@@ -157,7 +157,7 @@ const ibkr: Connector<IbkrRow, Cursor, Config> = {
 
 export default ibkr;
 
-const IBKR_TASK = `New activity at Interactive Brokers (from its daily Flex report). This is an automatic run, not a chat: nobody reads your reply, so act on your own, following AGENTS.md as always (everything you add or edit is pending \`!\`).
+const IBKR_TASK = `New activity at Interactive Brokers (from its daily Flex report). This is an automatic run, not a chat: nobody reads your reply, so act on your own, following your instructions as always (everything you add or edit is pending \`!\`).
 
 Book each row in the journal in the same style as the existing IBKR transactions (\`hledger -f .hledger.journal reg assets:ibkr | tail -40\` and \`hledger -f .hledger.journal print assets:ibkr | tail -80\`): trades into the holding's account against the cash account in its currency (the commission inside the purchase, as the existing ones do), dividends to revenues:dividends, withholding tax to expenses:taxes:withholding, fees to expenses:fees:brokerage, interest to revenues:interest, deposits and withdrawals against the bank account they came from or went to.
 

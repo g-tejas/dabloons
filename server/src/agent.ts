@@ -8,7 +8,7 @@
  * request and finishes anyway. The iOS AI tab is one chat: one conversation,
  * whose ID is kept in chat.json (pi-durable compacts it as it grows).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -39,7 +39,7 @@ export type ChatSession = {
 
 const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your working directory is the git checkout that holds it; the hledger journals there are the single source of truth, and you have full access to them and a full shell.
 
-- Read AGENTS.md in the working directory before changing anything: it has the journal layout, conventions and workflows (reconciliation, amortization, travel tags), and you follow it.
+- Follow the instructions below: the general ones for keeping the ledger, then the user's own AGENTS.md, which wins where they differ. When the user gives you a lasting rule or preference ("from now on…", what a payee or account is for), add it to their AGENTS.md (path below) so you keep to it; keep that file short and in their words.
 - Transactions you add or edit are pending: mark them \`!\` (e.g. \`2026-11-29 ! Payee | note\`) so the user reviews them in the app, unless the user explicitly asks for them confirmed. Never remove a \`!\` unless the user explicitly tells you to. You may edit or remove any transaction when asked.
 - After every change run \`hledger -f .hledger.journal check\` and fix what it reports. Never leave the journal failing.
 - Journal changes are committed and pushed automatically within a minute; do not commit or push yourself.
@@ -54,6 +54,26 @@ export const AGENT_SETTINGS = [
   { key: "model", label: "Model", optional: true, env: "DABLOONS_AGENT_MODEL", help: "An OpenRouter model ID. Default anthropic/claude-opus-5.5." },
 ];
 const DEFAULT_MODEL = "anthropic/claude-opus-5.5";
+
+/** The general instructions, shipped with the server. */
+const GENERAL_INSTRUCTIONS = new URL("../agent.md", import.meta.url);
+
+/** A file's text, read on every run so edits apply at once; "" when it is missing. */
+function readText(path: string | URL): string {
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** The user's own rules: AGENTS.md in the data directory (not versioned with the server). */
+function userRules(path: string): string {
+  const text = readText(path);
+  return `The user's own rules, from ${path} (you may edit it; it wins over the general instructions):\n\n${
+    text || (existsSync(path) ? "(empty)" : "(none yet: create the file when the user gives you a rule to keep)")
+  }`;
+}
 
 export class Agent {
   readonly harness: Harness;
@@ -136,7 +156,12 @@ export class Agent {
     const LedgerExtension = defineExtension({
       name: "ledger",
       tools: [queryLedger, notify],
-      sections: [section("preamble", () => PREAMBLE, { tag: false }), section("cwd", (input) => input.env?.cwd)],
+      sections: [
+        section("preamble", () => PREAMBLE, { tag: false }),
+        section("cwd", (input) => input.env?.cwd),
+        section("instructions", () => readText(GENERAL_INSTRUCTIONS)),
+        section("user-rules", () => userRules(join(dataDir, "AGENTS.md"))),
+      ],
     });
 
     const registry = createRegistry();

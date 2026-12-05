@@ -44,7 +44,7 @@ const example: Connector<Item, Cursor, Config> = {
   },
   key: (item) => item.id, // stable: repeats are dropped
   render: (item) => `<transaction date="${item.date}">${item.text}</transaction>`,
-  instructions: () => `New transactions from Example Bank. This is an automatic run, not a chat: nobody reads your reply, so act on your own, following AGENTS.md (everything you add or edit is pending \`!\`). ... End with one line per transaction you added or changed, or "Nothing to record."`,
+  instructions: () => `New transactions from Example Bank. This is an automatic run, not a chat: nobody reads your reply, so act on your own, following your instructions (everything you add or edit is pending \`!\`). ... End with one line per transaction you added or changed, or "Nothing to record."`,
 };
 
 export default example;
@@ -82,8 +82,8 @@ export default example;
 - The first fetch (`cursor` undefined) should not pass on years of history:
   start from a recent date, or mark older items with a flag and drop them in
   `filter` (see `ibkr.ts`).
-- Instructions follow the pattern of the existing ones: automatic run, follow
-  AGENTS.md, check the journal before adding, everything pending, `hledger
+- Instructions follow the pattern of the existing ones: automatic run, follow your
+  instructions, check the journal before adding, everything pending, `hledger
   check`, notify only when the user must act, end with a short reply.
 - After writing or changing one, run `connector_test` (it fetches and renders
   without saving or booking anything) and `connectors_status`.

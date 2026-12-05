@@ -8,7 +8,7 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ServerSetup } from '@/components/server-setup';
 import { usePushNotifications } from '@/lib/notifications';
-import { serverToken, useServers } from '@/lib/server';
+import { serverToken, useServer } from '@/lib/server';
 import { DabloonsProvider } from '@/state/dabloons';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -34,15 +34,15 @@ export default function RootLayout() {
   }, []);
 
   usePushNotifications();
-  const { active } = useServers();
+  const server = useServer();
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="light" />
-        {active && serverToken(active) ? (
-          // Keyed on the server: switching starts over with that server's ledger and chat.
-          <DabloonsProvider key={active}>
+        {server && serverToken() ? (
+          // Keyed on the server: pairing another starts over with its ledger and chat.
+          <DabloonsProvider key={server.url}>
             <Stack>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'modal' }} />
@@ -51,7 +51,7 @@ export default function RootLayout() {
             </Stack>
           </DabloonsProvider>
         ) : (
-          <ServerSetup unpairedUrl={active ?? undefined} />
+          <ServerSetup unpairedUrl={server?.url} />
         )}
       </ThemeProvider>
     </GestureHandlerRootView>

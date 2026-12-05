@@ -1,9 +1,9 @@
 /**
- * Which dabloons server the app talks to. Nothing is built in: the user pairs
- * with a server (a QR code from `dabloons pair`, or its URL and one-time code),
- * can pair with several and switch between them in Settings. The list lives
- * in expo-sqlite's key-value store; each server's device token in the
- * Keychain (expo-secure-store).
+ * The dabloons server this app talks to: exactly one. Nothing is built in: the
+ * user pairs with a server (a QR code from `dabloons pair`, or its URL and
+ * one-time code). Pairing with another one replaces it. The server lives in
+ * expo-sqlite's key-value store; this device's token for it in the Keychain
+ * (expo-secure-store).
  */
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
@@ -18,30 +18,37 @@ export type Server = {
   deviceId?: string;
 };
 
-type Saved = { servers: Server[]; active: string | null };
-
-const KEY = 'servers';
+const KEY = 'server';
+const LEGACY_KEY = 'servers'; // from when the app could hold several
 const listeners = new Set<() => void>();
 
-function read(): Saved {
+function read(): Server | null {
   try {
-    const saved = JSON.parse(Storage.getItemSync(KEY) ?? '') as { servers: (Server | string)[]; active: string | null };
-    if (Array.isArray(saved.servers)) {
-      // Before pairing, servers were bare URLs: kept, and they ask to be paired.
-      const servers = saved.servers.map((server) => (typeof server === 'string' ? { url: server } : server));
-      return { servers, active: saved.active ?? null };
-    }
+    const saved = Storage.getItemSync(KEY);
+    if (saved) return JSON.parse(saved) as Server;
   } catch {
     // Nothing saved yet.
   }
-  return { servers: [], active: null };
+  try {
+    const legacy = JSON.parse(Storage.getItemSync(LEGACY_KEY) ?? '') as { servers: (Server | string)[]; active: string | null };
+    const active = legacy.servers?.map((s) => (typeof s === 'string' ? { url: s } : s)).find((s) => s.url === legacy.active);
+    Storage.removeItemSync(LEGACY_KEY);
+    if (active) {
+      Storage.setItemSync(KEY, JSON.stringify(active));
+      return active;
+    }
+  } catch {
+    // Nothing to migrate.
+  }
+  return null;
 }
 
 let state = read();
 
-function save(next: Saved) {
+function save(next: Server | null) {
   state = next;
-  Storage.setItemSync(KEY, JSON.stringify(next));
+  if (next) Storage.setItemSync(KEY, JSON.stringify(next));
+  else Storage.removeItemSync(KEY);
   listeners.forEach((listener) => listener());
 }
 
@@ -50,16 +57,16 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** The active server's base URL (no trailing slash), or null before one is set. */
+/** The server's base URL (no trailing slash), or null before one is paired. */
 export function serverUrl(): string | null {
-  return state.active;
+  return state?.url ?? null;
 }
 
-export function useServers(): Saved {
+export function useServer(): Server | null {
   return useSyncExternalStore(subscribe, () => state);
 }
 
-/** A short stable id for a server, for naming its local files and Keychain item. */
+/** A short stable id for a server's URL, for naming its local files and Keychain item. */
 export function serverKey(url: string): string {
   let hash = 5381;
   for (let i = 0; i < url.length; i++) hash = ((hash << 5) + hash + url.charCodeAt(i)) >>> 0;
@@ -68,14 +75,37 @@ export function serverKey(url: string): string {
 
 const tokenKey = (url: string) => `token.${serverKey(url)}`;
 
-/** This device's token for `url`, or null when it is not paired. */
-export function serverToken(url: string | null = state.active): string | null {
-  if (!url) return null;
+/** This device's token for the server, or null when it is not paired. */
+export function serverToken(): string | null {
+  if (!state) return null;
   try {
-    return SecureStore.getItem(tokenKey(url)) || null;
+    return SecureStore.getItem(tokenKey(state.url)) || null;
   } catch {
     return null;
   }
+}
+
+function deleteToken(url: string) {
+  // Blank at once (reads are synchronous), then gone.
+  try {
+    SecureStore.setItem(tokenKey(url), '');
+  } catch {
+    // Not important.
+  }
+  SecureStore.deleteItemAsync(tokenKey(url)).catch(() => undefined);
+}
+
+/** The server no longer knows this device: its token goes and the app asks to pair again (same URL filled in). */
+export function forgetToken() {
+  if (!state) return;
+  deleteToken(state.url);
+  save({ ...state });
+}
+
+/** Forget the server and this device's token for it; the app goes back to pairing. */
+export function unpairServer() {
+  if (state) deleteToken(state.url);
+  save(null);
 }
 
 /** `myserver.example.ts.net:8444` → `https://myserver.example.ts.net:8444`; null when it is not a URL. */
@@ -102,34 +132,6 @@ export function parsePairLink(link: string): { url: string; code: string } | nul
   return url && code ? { url, code } : null;
 }
 
-/** Makes a saved server the active one. */
-export function selectServer(url: string) {
-  if (state.servers.some((server) => server.url === url)) save({ ...state, active: url });
-}
-
-/** Forgets a server and its token; removing the active one switches to the next saved one, if any. */
-export function removeServer(url: string) {
-  try {
-    SecureStore.deleteItemAsync(tokenKey(url)).catch(() => undefined);
-  } catch {
-    // Not important.
-  }
-  const servers = state.servers.filter((server) => server.url !== url);
-  save({ servers, active: state.active === url ? (servers[0]?.url ?? null) : state.active });
-}
-
-/** Marks `url` as unpaired (the server no longer knows this device): its token goes. */
-export function forgetToken(url: string) {
-  // Blank at once (reads are synchronous), then gone.
-  try {
-    SecureStore.setItem(tokenKey(url), '');
-  } catch {
-    // Not important.
-  }
-  SecureStore.deleteItemAsync(tokenKey(url)).catch(() => undefined);
-  save({ ...state });
-}
-
 export type ServerCheck = { ok: true; name: string; push: boolean } | { ok: false; error: string };
 
 /** Whether `url` answers like a dabloons server (GET /v1/health, which needs no token). */
@@ -151,8 +153,8 @@ export async function checkServer(url: string, timeoutMs = 8000): Promise<Server
 
 /**
  * Pair with a server: trade the one-time code from `dabloons pair` for this
- * device's token, save the server and switch to it. Throws with a message for
- * the user when it fails.
+ * device's token and make it the app's server (replacing any other). Throws
+ * with a message for the user when it fails.
  */
 export async function pairServer(url: string, code: string): Promise<void> {
   let response: Response;
@@ -174,7 +176,7 @@ export async function pairServer(url: string, code: string): Promise<void> {
   if (!response.ok || !body?.token) {
     throw new Error(body?.detail || (response.status === 404 ? 'This server is too old to pair; update it' : `Pairing failed (${response.status})`));
   }
+  if (state && state.url !== url) deleteToken(state.url);
   SecureStore.setItem(tokenKey(url), body.token);
-  const server: Server = { url, name: body.server?.name, deviceId: body.device?.id };
-  save({ servers: [...state.servers.filter((s) => s.url !== url), server], active: url });
+  save({ url, name: body.server?.name, deviceId: body.device?.id });
 }

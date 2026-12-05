@@ -33,7 +33,7 @@ export type Ledger = {
   meta: LedgerMeta;
 };
 
-/** Each server's ledger is cached in its own file, so switching never mixes them. */
+/** The ledger cache is named after the server, so pairing with another never shows the old one's. */
 const cacheFile = (server: string) => new File(Paths.document, `finance-${serverKey(server)}.sqlite`);
 
 async function openBytes(bytes: Uint8Array): Promise<Ledger> {
@@ -76,7 +76,7 @@ export async function downloadLedger(version?: string): Promise<Ledger | null> {
     throw new ApiError(`dabloons API unavailable at ${base}`);
   }
   if (response.status === 304) return null;
-  if (response.status === 401) throw unpaired(base);
+  if (response.status === 401) throw unpaired();
   if (!response.ok) {
     throw new ApiError(
       response.status === 503 ? 'The ledger has not been published yet' : `Ledger download failed (${response.status})`,

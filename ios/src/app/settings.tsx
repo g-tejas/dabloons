@@ -5,45 +5,46 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { PairServer } from '@/components/server-setup';
 import { AppColors } from '@/constants/theme';
 import { statusText } from '@/lib/connectors';
-import { checkServer, removeServer, selectServer, serverToken, type ServerCheck, useServers } from '@/lib/server';
+import { checkServer, type ServerCheck, unpairServer, useServer } from '@/lib/server';
 import { useDabloons } from '@/state/dabloons';
 
 /**
- * Settings: the paired servers and which one is active, the active server's
- * sources (Fastmail, IBKR, ...), and pairing another server. Switching reloads
- * the app on that server (its own cached ledger and chat).
+ * Settings: the server this app is paired with and its connectors (the AI
+ * agent, Fastmail, IBKR, ...). One app, one server; to use another, unpair
+ * and pair with that one.
  */
 export default function SettingsScreen() {
-  const { servers, active } = useServers();
+  const server = useServer();
   const { lastUpdated, connectors } = useDabloons();
-  const [checks, setChecks] = useState<Record<string, ServerCheck | undefined>>({});
-  const [pairing, setPairing] = useState(false);
+  const [check, setCheck] = useState<ServerCheck | null>(null);
 
   useEffect(() => {
-    for (const { url } of servers) {
-      void checkServer(url).then((check) => setChecks((previous) => ({ ...previous, [url]: check })));
-    }
-  }, [servers]);
+    if (server) void checkServer(server.url).then(setCheck);
+  }, [server]);
 
-  function switchTo(url: string) {
-    if (url === active) return;
-    if (!serverToken(url)) {
-      setPairing(true);
-      return;
-    }
-    void Haptics.selectionAsync();
-    selectServer(url);
-  }
-
-  function remove(url: string) {
-    Alert.alert('Remove server?', `${url}\n\nThis phone stays paired on the server until you run \`dabloons revoke\` there.`, [
+  function unpair() {
+    if (!server) return;
+    Alert.alert('Unpair this server?', `${server.url}\n\nThe app forgets it and asks to pair again. The server keeps this phone listed until you run \`dabloons revoke\` there.`, [
       { style: 'cancel', text: 'Cancel' },
-      { onPress: () => removeServer(url), style: 'destructive', text: 'Remove' },
+      {
+        onPress: () => {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          unpairServer();
+        },
+        style: 'destructive',
+        text: 'Unpair',
+      },
     ]);
   }
+
+  const host = server?.url.replace(/^https?:\/\//, '') ?? '';
+  const status = !check
+    ? 'Checking…'
+    : check.ok
+      ? ['Online', check.push ? null : 'no push', lastUpdated ? `synced ${time(lastUpdated)}` : null].filter(Boolean).join(' · ')
+      : check.error;
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
@@ -56,49 +57,26 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.section}>SERVER</Text>
         <View style={styles.card}>
-          {servers.map(({ url, name }, index) => {
-            const check = checks[url];
-            const paired = Boolean(serverToken(url));
-            const host = url.replace(/^https?:\/\//, '');
-            const status = !paired
-              ? 'Not paired · tap to pair'
-              : !check
-                ? 'Checking…'
-                : check.ok
-                  ? ['Online', check.push ? null : 'no push', url === active && lastUpdated ? `synced ${time(lastUpdated)}` : null].filter(Boolean).join(' · ')
-                  : check.error;
-            return (
-              <Pressable
-                accessibilityLabel={`${name || host}${url === active ? ', active' : ''}`}
-                accessibilityRole="button"
-                key={url}
-                onPress={() => switchTo(url)}
-                style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}>
-                <Ionicons
-                  color={url === active ? AppColors.text : AppColors.textTertiary}
-                  name={url === active ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={22}
-                />
-                <View style={styles.rowText}>
-                  <Text numberOfLines={1} style={styles.rowTitle}>
-                    {name || host}
-                  </Text>
-                  {name ? (
-                    <Text numberOfLines={1} style={styles.rowDetail}>
-                      {host}
-                    </Text>
-                  ) : null}
-                  <Text numberOfLines={1} style={[styles.status, (!paired || (check && !check.ok)) && styles.statusBad]}>
-                    {status}
-                  </Text>
-                </View>
-                {paired && !check ? <ActivityIndicator color={AppColors.textTertiary} size="small" /> : null}
-                <Pressable accessibilityLabel={`Remove ${host}`} accessibilityRole="button" hitSlop={10} onPress={() => remove(url)}>
-                  <Ionicons color={AppColors.textTertiary} name="trash-outline" size={19} />
-                </Pressable>
-              </Pressable>
-            );
-          })}
+          <View style={styles.row}>
+            <Ionicons color={check && !check.ok ? AppColors.danger : AppColors.text} name="server-outline" size={22} />
+            <View style={styles.rowText}>
+              <Text numberOfLines={1} style={styles.rowTitle}>
+                {server?.name || host}
+              </Text>
+              {server?.name ? (
+                <Text numberOfLines={1} style={styles.rowDetail}>
+                  {host}
+                </Text>
+              ) : null}
+              <Text numberOfLines={1} style={[styles.status, check && !check.ok && styles.statusBad]}>
+                {status}
+              </Text>
+            </View>
+            {!check ? <ActivityIndicator color={AppColors.textTertiary} size="small" /> : null}
+          </View>
+          <Pressable accessibilityRole="button" onPress={unpair} style={({ pressed }) => [styles.row, styles.divider, pressed && styles.pressed]}>
+            <Text style={styles.unpair}>Unpair</Text>
+          </Pressable>
         </View>
 
         {connectors.length ? (
@@ -133,19 +111,6 @@ export default function SettingsScreen() {
           </>
         ) : null}
 
-        <Text style={styles.section}>PAIR A SERVER</Text>
-        {pairing ? (
-          <PairServer />
-        ) : (
-          <Pressable accessibilityRole="button" onPress={() => setPairing(true)} style={({ pressed }) => [styles.card, styles.row, pressed && styles.pressed]}>
-            <Ionicons color={AppColors.text} name="add-circle-outline" size={22} />
-            <Text style={styles.rowTitle}>Pair a server</Text>
-          </Pressable>
-        )}
-        <Text style={styles.footnote}>
-          Run `dabloons pair` on the server for a QR code and one-time code. Each server keeps its own ledger and chat.
-        </Text>
-
         <Text style={styles.version}>
           dabloons {Application.nativeApplicationVersion ?? ''} ({Application.nativeBuildVersion ?? ''})
         </Text>
@@ -174,6 +139,7 @@ const styles = StyleSheet.create({
   rowDetail: { color: AppColors.textTertiary, fontSize: 12 },
   status: { color: AppColors.positive, fontSize: 12, fontWeight: '600' },
   statusBad: { color: AppColors.danger },
+  unpair: { color: AppColors.danger, fontSize: 15, fontWeight: '600' },
   footnote: { color: AppColors.textTertiary, fontSize: 13, lineHeight: 18 },
   version: { color: AppColors.textTertiary, fontSize: 12, marginTop: 24, textAlign: 'center' },
 });

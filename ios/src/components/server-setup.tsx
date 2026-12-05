@@ -9,7 +9,7 @@ import { AppColors } from '@/constants/theme';
 import { checkServer, normalizeServerUrl, pairServer, parsePairLink } from '@/lib/server';
 
 /**
- * First launch (no server yet), or the active server no longer knows this
+ * First launch (no server yet), or the server no longer knows this
  * device (`unpairedUrl`): pair with a server. A `dabloons://pair` link opened
  * from the Camera app lands here too.
  */
@@ -34,7 +34,7 @@ export function ServerSetup({ unpairedUrl }: { unpairedUrl?: string }) {
 
 /**
  * Pairing: scan the QR code from `dabloons pair` (it holds the server's URL and
- * a one-time code), or type both. On success the server is saved and active.
+ * a one-time code), or type both. On success it becomes the app's server.
  * With both `initialUrl` and `initialCode` (a pairing link), it pairs at once.
  */
 export function PairServer({ initialUrl, initialCode }: { initialUrl?: string; initialCode?: string }) {
@@ -57,7 +57,7 @@ export function PairServer({ initialUrl, initialCode }: { initialUrl?: string; i
       const check = await checkServer(target);
       if (!check.ok) throw new Error(`${target.replace(/^https?:\/\//, '')}: ${check.error}`);
       await pairServer(target, pairingCode);
-      // Saved and active: the app switches to it (this screen goes away).
+      // Saved: the app switches to it (this screen goes away).
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Pairing failed');
       setBusy(false);

@@ -25,8 +25,8 @@ export function authHeaders(): Record<string, string> {
 }
 
 /** A 401: the server no longer knows this device (unpaired), so its token goes and the app asks to pair again. */
-export function unpaired(url: string): ApiError {
-  forgetToken(url);
+export function unpaired(): ApiError {
+  forgetToken();
   return new ApiError('This device is not paired with the server any more. Pair it again.', 401);
 }
 
@@ -58,7 +58,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(`Could not reach dabloons at ${base}`);
   }
 
-  if (response.status === 401) throw unpaired(base);
+  if (response.status === 401) throw unpaired();
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`;
     try {

@@ -197,7 +197,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     })();
 
     const url = serverUrl();
-    const token = serverToken(url);
+    const token = serverToken();
     if (!url || !token) {
       return () => {
         active = false;
@@ -211,7 +211,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       onPending: ({ transactions }) => setPending(transactions),
       onConnectors: setConnectors,
       onConnection: (now, closedBy) => {
-        if (closedBy?.code === 4001) forgetToken(url); // unpaired on the server: pair again
+        if (closedBy?.code === 4001) forgetToken(); // unpaired on the server: pair again
         if (now) {
           setOnline(true);
           setError(null);

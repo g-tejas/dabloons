@@ -24,6 +24,7 @@ import { ConnectorError, ConnectorHost } from "./connectors.ts";
 import { CredentialStore } from "./credentials.ts";
 import { DeviceRegistry, PairingError, type Device } from "./devices.ts";
 import { EditError } from "./journal.ts";
+import { InstructionsConflict, readInstructions, writeInstructions } from "./instructions.ts";
 import { Ledger, type Snapshot } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import { printPairing } from "./pairing.ts";
@@ -194,6 +195,17 @@ export async function serve(options: ServeOptions): Promise<void> {
   });
 
   // --- AI tab: one chat with the ledger agent ------------------------------------------
+
+  // The agent's instructions (server/agent.md): read, and save if unchanged since read.
+  app.get("/v1/agent/instructions", async () => readInstructions());
+  app.put<{ Body: { text?: string; version?: string } }>("/v1/agent/instructions", async (request) => {
+    try {
+      return writeInstructions(text(request.body?.text, "text", 200_000), text(request.body?.version, "version", 100));
+    } catch (error) {
+      if (error instanceof InstructionsConflict) throw new HttpError(409, error.message);
+      throw error;
+    }
+  });
 
   app.get("/v1/chat", async () => agent.chat());
 

@@ -1,6 +1,14 @@
 import { forgetToken, serverToken, serverUrl } from '@/lib/server';
 import type { ChatSession, Health } from '@/lib/types';
 
+export type AgentInstructions = {
+  text: string;
+  /** Hash of the text, checked on save. */
+  version: string;
+  /** When the file last changed (ISO). */
+  modified: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -90,6 +98,11 @@ export const dabloonsApi = {
   /** Start over with an empty chat; `undoClearChat` brings the previous one back. */
   clearChat: () => request<ChatSession>('/v1/chat/clear', { method: 'POST' }),
   undoClearChat: () => request<ChatSession>('/v1/chat/undo-clear', { method: 'POST' }),
+
+  /** The agent's instructions (server/agent.md). Saving needs the version you read: a 409 means it changed since. */
+  instructions: () => request<AgentInstructions>('/v1/agent/instructions'),
+  saveInstructions: (text: string, version: string) =>
+    request<AgentInstructions>('/v1/agent/instructions', json('PUT', { text, version })),
 
   /** A review comment on a pending transaction; the agent acts on it in the background. */
   commentOnTransaction: (id: string, revision: string, comment: string) =>

@@ -78,8 +78,7 @@ curl -s https://<host>.<tailnet>.ts.net:8444/v1/health
 ```
 
 `~/.local/share/dabloons/data` holds the agent's conversations
-(`agent.sqlite`), the chat's conversation ID (`chat.json`), your rules for the
-agent (`AGENTS.md`), paired devices
+(`agent.sqlite`), the chat's conversation ID (`chat.json`), paired devices
 (`devices.json`: hashes of their tokens, APNs tokens), and `connectors/<name>/`:
 each connector's cursor and queue (`state.json`) and the agent's notes between
 runs (`notes.md`). `journalctl --user -u dabloons | grep '<connector>:'` shows each

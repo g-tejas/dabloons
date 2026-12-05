@@ -10,7 +10,6 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -22,6 +21,7 @@ import { CodingTools } from "@earendil-works/pi-durable/tools";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
 
 import type { CredentialStore } from "./credentials.ts";
+import { INSTRUCTIONS_PATH, readInstructions } from "./instructions.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import type { Notifier } from "./push.ts";
@@ -56,18 +56,12 @@ export const AGENT_SETTINGS = [
 ];
 const DEFAULT_MODEL = "anthropic/claude-opus-5.5";
 
-/**
- * The agent's instructions: server/agent.md, one file. The general rules are
- * versioned; a user's own rules are their local edits to it. Read on every
- * run, so an edit applies at once.
- */
-const INSTRUCTIONS = fileURLToPath(new URL("../agent.md", import.meta.url));
-
+/** The instructions (instructions.ts), read on every run so an edit applies at once. */
 function instructions(): string {
   try {
-    return `From ${INSTRUCTIONS}:\n\n${readFileSync(INSTRUCTIONS, "utf8").trim()}`;
+    return `From ${INSTRUCTIONS_PATH} (the user can read and edit it in the app):\n\n${readInstructions().text.trim()}`;
   } catch {
-    return `(${INSTRUCTIONS} is missing.)`;
+    return `(${INSTRUCTIONS_PATH} is missing.)`;
   }
 }
 

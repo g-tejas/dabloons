@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -188,6 +189,26 @@ export function AssistantChatScreen() {
   return (
     <View style={styles.screen}>
       <SafeAreaView edges={['top']} style={styles.fill}>
+        <View style={styles.header}>
+          <View style={styles.headerSide} />
+          <Text accessibilityRole="header" style={styles.headerTitle}>
+            Assistant
+          </Text>
+          <View style={styles.headerSide}>
+            <Pressable
+              accessibilityHint="What the agent follows when it keeps your ledger"
+              accessibilityLabel="Agent instructions"
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                router.push('/instructions');
+              }}
+              style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}>
+              <Ionicons color={AppColors.text} name="book-outline" size={18} />
+            </Pressable>
+          </View>
+        </View>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
           {!chat && !error ? (
             <View style={styles.center}>
@@ -344,6 +365,19 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: AppColors.background, flex: 1 },
   fill: { flex: 1 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
+  header: { alignItems: 'center', flexDirection: 'row', height: 52, paddingHorizontal: 16 },
+  headerSide: { alignItems: 'flex-end', width: 36 },
+  headerTitle: { color: AppColors.text, flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  headerButton: {
+    alignItems: 'center',
+    backgroundColor: AppColors.surfaceElevated,
+    borderColor: AppColors.border,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
+  },
   messages: { flexGrow: 1, gap: 22, paddingBottom: 20, paddingHorizontal: 20, paddingTop: 16 },
   welcome: { flex: 1, gap: 8, justifyContent: 'center', minHeight: 420, paddingHorizontal: 12 },
   welcomeTitle: { color: AppColors.text, fontSize: 26, fontWeight: '700', letterSpacing: -0.6, textAlign: 'center' },

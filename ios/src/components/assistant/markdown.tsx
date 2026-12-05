@@ -34,8 +34,10 @@ function blocks(text: string): Block[] {
     }
     if (line.trim().startsWith('```')) {
       const lang = line.trim().slice(3).trim().toLowerCase();
+      // A fence indented under a list item: its lines carry the same indent.
+      const indent = new RegExp(`^ {0,${line.length - line.trimStart().length}}`);
       const body: string[] = [];
-      for (i++; i < lines.length && !lines[i].trim().startsWith('```'); i++) body.push(lines[i]);
+      for (i++; i < lines.length && !lines[i].trim().startsWith('```'); i++) body.push(lines[i].replace(indent, ''));
       const closed = i < lines.length;
       i++;
       out.push({ kind: 'code', lang, text: body.join('\n'), closed });
@@ -67,7 +69,7 @@ function blocks(text: string): Block[] {
         const next = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
         if (next && /\d/.test(next[1]) === ordered) {
           items.push({ marker: ordered ? next[1].replace(')', '.') : '•', text: next[2] });
-        } else if (lines[i].trim() && /^\s{2,}/.test(lines[i]) && items.length) {
+        } else if (lines[i].trim() && /^\s{2,}/.test(lines[i]) && !lines[i].trim().startsWith('```') && items.length) {
           items[items.length - 1].text += ` ${lines[i].trim()}`;
         } else break;
         i++;

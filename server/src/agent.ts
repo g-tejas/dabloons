@@ -159,7 +159,7 @@ export class Agent {
       sections: [
         section("preamble", () => PREAMBLE, { tag: false }),
         section("cwd", (input) => input.env?.cwd),
-        section("instructions", () => readText(GENERAL_INSTRUCTIONS)),
+        section("ledger-instructions", () => readText(GENERAL_INSTRUCTIONS)),
         section("user-rules", () => userRules(join(dataDir, "AGENTS.md"))),
       ],
     });

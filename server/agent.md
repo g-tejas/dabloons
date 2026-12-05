@@ -1,8 +1,8 @@
 # How to keep the ledger
 
-The general rules for the dabloons ledger agent: plain-text double-entry
-bookkeeping with hledger. The user's own rules (their accounts, payees, habits)
-are in their AGENTS.md, which comes after this and wins where the two differ.
+The dabloons ledger agent's instructions: plain-text double-entry bookkeeping
+with hledger. Add your own rules (your accounts, payees, habits) to this file,
+e.g. under a "This ledger" heading at the end; they are your local changes.
 
 ## Layout
 

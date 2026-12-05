@@ -1,4 +1,5 @@
 #!/bin/sh
-# dabloons CLI on the host: runs src/cli.ts inside the server's container.
-#   install -m 755 ~/git/money/dabloons/deploy/dabloons ~/.local/bin/dabloons
-exec podman exec -it dabloons node src/cli.ts "$@"
+# The dabloons command for the quadlet: runs it inside the container, as the
+# unprivileged user (pair, devices, revoke).
+#   install -m 755 deploy/dabloons ~/.local/bin/dabloons
+exec podman exec -it --user "$(id -u):$(id -g)" dabloons node src/cli.ts "$@"

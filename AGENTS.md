@@ -40,12 +40,12 @@ This is the source of truth for agents working in this repository. Start here, i
 - `ios/src/app/(tabs)/(accounts)/`: net worth, balance-sheet views, and all ledger accounts as a collapsible tree (parents show the total under them, single-child parents fold into the child, every level sorted by absolute balance). The Investments view has its own chart (`components/finance/investments-chart.tsx`): Value stacks the top-level holdings, Return shows each priced holding's S$ price return from the start of the range; range chips (1M/3M/YTD/1Y/ALL) also drive each row's sparkline and gain. Gain is the change in value minus contributions (`lib/investments.ts` says what counts as one).
 - `ios/src/components/app-tabs.tsx`: route-aware main tab ownership.
 - `ios/src/components/native-compact-tab-bar.tsx`: SDK 57 adapter for the autolinked native compact tab package.
-- `ios/src/state/dabloons.tsx`: client state; driven by the protocol connection (new snapshot → download, pending → the review queue, sources) and confirms.
+- `ios/src/state/dabloons.tsx`: client state; driven by the protocol connection (new snapshot → download, pending → the review queue, connectors) and confirms.
 - `ios/src/lib/protocol.ts`: the dabloons protocol client (WebSocket, reconnect, the confirm outbox). The server side and the message list: `server/src/protocol.ts`.
 - `ios/src/lib/server.ts`, `ios/src/components/server-setup.tsx`, `ios/src/app/settings.tsx`, `ios/src/app/pair.tsx`: paired servers (tokens in the Keychain), pairing by QR code or by hand, the `dabloons://pair` link, Settings.
 - `ios/src/lib/api.ts`: HTTP to the active server (token header; a 401 means unpaired).
 - `ios/src/lib/notifications.ts`: the APNs token (sent in the protocol's hello) and notification-tap routing.
-- `server/src/connectors/`: connectors (Fastmail, IBKR) on one framework (`connector.ts`); add a source there and in `connectors/index.ts`.
+- `server/connectors/`: one file per connector (built-in or written by the server's agent; no difference), loaded and hot-reloaded by `server/src/connectors.ts`; `server/connectors/README.md` is the guide. Credentials are declared there, set in the app (`ios/src/app/connector.tsx`), stored by `server/src/credentials.ts`.
 - `ios/src/widgets/`: Expo WidgetKit surfaces and the iOS-only ledger snapshot bridges. `DabloonsNetWorth` provides a semantic trend sparkline; `DabloonsExpenses` provides a 30-day comparison and 12-week spending heatmap; `DabloonsPendingReview` is a small square pending-reconciliation summary that deep-links into swipe review. All are configured through `expo-widgets` in `app.json`.
 - `ios/patches/`: tracked `patch-package` compatibility fixes. `npm ci` applies these automatically.
 - `ios/plugins/with-ios-27-scenes.js`: durable prebuild plugin that adds the
@@ -113,7 +113,7 @@ Expected: Argent is 0.20.0 or newer, telemetry is disabled, and both MCP servers
 The server needs Node 26 and hledger:
 
 ```bash
-cd ~/Developer/money/dabloons/server
+cd ~/Developer/dabloons/server
 npm ci
 npm run typecheck
 ```
@@ -135,12 +135,11 @@ Run the backend and Metro in separate long-lived terminals. A third terminal or 
 
 ### 1. Start the API
 
-Point it at a copy of the journals: the agent writes to whatever `DABLOONS_JOURNAL` names.
+Point it at a copy of the journals: the agent writes to whatever `--ledger` names. On first start it prints a pairing QR code.
 
 ```bash
-cd ~/Developer/money/dabloons/server
-DABLOONS_JOURNAL=/tmp/ledger-copy/.hledger.journal DABLOONS_HLEDGER=$(command -v hledger) \
-  npm run dev
+cd ~/Developer/dabloons
+./dabloons serve --ledger /tmp/ledger-copy --data /tmp/dabloons-data --url http://<this-mac>:8000
 ```
 
 Verify it before debugging the app:

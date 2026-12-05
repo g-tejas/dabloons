@@ -1,54 +1,60 @@
+# dabloons as a rootless Podman quadlet: ~/.config/containers/systemd/dabloons.container
+# Edit the paths marked EDIT, then see deploy/README.md.
 [Unit]
 Description=dabloons server (rootless Podman)
 After=network-online.target
 Wants=network-online.target
 
 [Container]
-# Built locally from dabloons/server/Dockerfile; see deploy/README.md.
+# Node 26 + the agent's tools, built from server/Dockerfile. The code runs from
+# the checkout mounted below.
 Image=localhost/dabloons:latest
 ContainerName=dabloons
-# Loopback only. Tailscale Serve exposes it on the tailnet at
-# https://<host>.<tailnet>.ts.net:8444; phones pair with it there.
+# Loopback only; expose it with e.g. `tailscale serve --bg --https=8444 http://127.0.0.1:8020`.
 PublishPort=127.0.0.1:8020:8000
-# Agent conversations (agent.sqlite), the chat's ID (chat.json), paired devices and the connectors' state.
-Volume=%h/.local/share/dabloons/data:/data:Z
+
+# Your user inside the container is your user outside (files stay yours). The
+# server starts as root only to open the credentials and the APNs key, then
+# drops to your user (DABLOONS_RUN_AS), which the agent's shell runs as too.
+UserNS=keep-id
+User=0:0
+Environment=DABLOONS_RUN_AS=%U:%G
+DropCapability=ALL
+AddCapability=CAP_SETUID CAP_SETGID
+NoNewPrivileges=true
+
+# EDIT: this repo's checkout. Writable: the agent adds connectors to server/connectors/.
+Volume=%h/git/dabloons:/dabloons
+# EDIT: your ledger: the directory with .hledger.journal. The agent edits it.
+Volume=%h/ledger:/ledger
+# Agent conversations, the chat, paired devices, the connectors' state.
+Volume=%h/.local/share/dabloons/data:/data
 Environment=DABLOONS_DATA_DIR=/data
+# The credentials set in the app: owned by root inside the container, so the
+# agent (your user) cannot read them. :U hands the directory to that root.
+Volume=%h/.local/share/dabloons/credentials:/credentials:U
+Environment=DABLOONS_CREDENTIALS_DIR=/credentials
+# EDIT: a static hledger 1.52+ on the host.
+Volume=%h/.local/bin/hledger:/usr/local/bin/hledger:ro
+Environment=DABLOONS_HLEDGER=/usr/local/bin/hledger
+
 # This host's settings (not secrets): DABLOONS_PUBLIC_URL (what phones connect
 # to; the pairing QR code carries it), DABLOONS_NAME, and DABLOONS_APNS_KEY_ID /
 # DABLOONS_APNS_TEAM_ID / DABLOONS_APNS_TOPIC for push.
 EnvironmentFile=%h/.config/dabloons/server.env
-# The money checkout on this host: the hledger journals, the only source of
-# truth. The ledger agent edits it (full shell inside this container); journal
-# changes are committed and pushed by ops/ledger-sync on the host.
-Volume=%h/git/money:/ledger
-Environment=DABLOONS_JOURNAL=/ledger/.hledger.journal
-# The host's static hledger (Debian's is too old for the report flags).
-Volume=%h/.local/bin/hledger:/usr/local/bin/hledger:ro
-Environment=DABLOONS_HLEDGER=/usr/local/bin/hledger
-# fastmail-cli, for the agent to read email bodies and attachments (the mail
-# run itself talks to Fastmail's JMAP API directly).
-Volume=%h/git/fastmail-cli/bin/fastmail:/usr/local/bin/fastmail:ro
-# Each build is also written here for Grafana (the directory, so its atomic
-# swaps are visible inside the Grafana container).
-Volume=%h/.local/share/money-dashboard/ledger:/publish
-Environment=DABLOONS_PUBLISH_SQLITE=/publish/finance.sqlite
-Environment=HOME=/tmp
-Environment="GIT_AUTHOR_NAME=dabloons agent"
-# The agent's OpenRouter key (OPENROUTER_API_KEY), the connectors' keys
-# (FASTMAIL_API_TOKEN, read-only; IBKR_FLEX_TOKEN and IBKR_FLEX_QUERY_ID; a
-# connector without its keys is off), and optionally DABLOONS_AGENT_MODEL (an
-# OpenRouter model ID). Kept out of the repo.
-EnvironmentFile=%h/.config/dabloons/agent.env
-# Apple Push Notification service. The .p8 key lives only in the podman
-# secret store: podman secret create dabloons-apns-key AuthKey_<KEYID>.p8
+# Push: the .p8 key only in podman's secret store
+# (podman secret create dabloons-apns-key AuthKey_<KEYID>.p8). Remove both
+# lines to run without push.
 Secret=dabloons-apns-key,type=mount,mode=0400
 Environment=DABLOONS_APNS_KEY_PATH=/run/secrets/dabloons-apns-key
+
+Environment=HOME=/tmp
+Environment="GIT_AUTHOR_NAME=dabloons agent"
+Exec=node src/cli.ts serve --ledger /ledger --port 8000
 HealthCmd=curl -sf http://localhost:8000/v1/health
 HealthInterval=30s
 HealthStartPeriod=15s
 HealthOnFailure=kill
-DropCapability=ALL
-NoNewPrivileges=true
 PodmanArgs=--memory=2g --pids-limit=1024
 
 [Service]

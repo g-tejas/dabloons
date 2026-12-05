@@ -32,7 +32,7 @@ For later sessions, start Metro without rebuilding native code:
 npx expo start --dev-client
 ```
 
-No server address is built in. On first launch the app asks to pair with a server: run `dabloons pair` on it and scan the QR code (or type its URL, e.g. `http://192.168.1.20:8000`, and the one-time code). The device token goes in the Keychain. Settings (the gear on Home) lists paired servers, switches between them, pairs more and shows the active server's sources; each server has its own cached ledger, and push goes to whichever server the app is connected to.
+No server address is built in. On first launch the app asks to pair with a server: run `dabloons pair` on it and scan the QR code (or type its URL, e.g. `http://192.168.1.20:8000`, and the one-time code). The device token goes in the Keychain. Settings (the gear on Home) lists paired servers, switches between them, pairs more, and lists the active server's connectors (the AI agent's key, Fastmail, IBKR, ...) with fields for their credentials; each server has its own cached ledger, and push goes to whichever server the app is connected to.
 
 The four native tabs cover Home, immutable transactions, finance-copilot sessions,
 and accounts. On iOS 26 the floating bar uses UIKit's Liquid Glass and

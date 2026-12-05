@@ -1,0 +1,89 @@
+# Connectors
+
+Each `.ts` file here is one connector: a source of outside data (email, a
+brokerage, a bank's API, ...) whose new items the ledger agent turns into
+pending (`!`) transactions. The file name is the connector's name
+(`fastmail.ts` → `fastmail`). Files starting with `_` or `.` are ignored.
+
+The server loads every file at startup and again as soon as one is saved, so a
+new or changed connector runs at once. It appears in the app under Settings →
+Connectors with a field for each credential it declares; it runs once every
+required credential is set. `fastmail.ts` (push + polling, a notes file) and
+`ibkr.ts` (a daily report, agent tools) are complete examples.
+
+## The shape
+
+```ts
+import type { Connector } from "../src/connectors.ts";
+
+type Config = { token: string };
+type Cursor = { since: string };
+type Item = { id: string; date: string; text: string };
+
+const example: Connector<Item, Cursor, Config> = {
+  label: "Example Bank",
+  description: "One line: what it reads and what becomes of it.",
+
+  // What the user sets in the app. Never put keys in this file.
+  credentials: [
+    { key: "token", label: "API token", secret: true, help: "Where to get it." },
+  ],
+  configure: (values) => ({ token: values.token! }),
+
+  everyMinutes: 60, // and/or watch(config, wake, ctx) for push
+
+  // Everything new since `cursor` (undefined the first time), oldest first.
+  async fetch(config, cursor, ctx) {
+    const since = cursor?.since ?? new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+    const response = await fetch(`https://api.example.com/transactions?since=${since}`, {
+      headers: { authorization: `Bearer ${config.token}` },
+    });
+    if (!response.ok) throw new Error(`Example API: HTTP ${response.status}`);
+    const rows = (await response.json()) as Item[];
+    return { items: rows, cursor: { since: new Date().toISOString().slice(0, 10) } };
+  },
+  key: (item) => item.id, // stable: repeats are dropped
+  render: (item) => `<transaction date="${item.date}">${item.text}</transaction>`,
+  instructions: () => `New transactions from Example Bank. This is an automatic run, not a chat: nobody reads your reply, so act on your own, following AGENTS.md (everything you add or edit is pending \`!\`). ... End with one line per transaction you added or changed, or "Nothing to record."`,
+};
+
+export default example;
+```
+
+## Everything a connector can define
+
+| Member | |
+|---|---|
+| `label`, `description` | Shown in the app. |
+| `credentials` | `[{ key, label, secret?, optional?, help?, env? }]`. Secret ones are write-only in the app. `env` names an environment variable that also provides it. |
+| `configure(values)` | Credential values → the config the other hooks get (default: the values). |
+| `everyMinutes` | Poll interval. It also runs at startup. |
+| `watch(config, wake, ctx)` | Push from the source: call `wake()` on news; return a stop function. |
+| `fetch(config, cursor, ctx)` | `{ items, cursor }`: new items, oldest first, and the cursor after them. Items must be JSON (they wait on disk). Throw on errors; the app shows the message. |
+| `key(item)` | A stable ID; seen keys are dropped. |
+| `filter(item, ctx)` | `false`: the agent never sees it (it still counts as seen). |
+| `instructions(ctx)` | The head of every agent task: what to do with the items. |
+| `render(item, ctx)` | One item as the agent reads it. Keep it compact; raw source data is fine. |
+| `context(config, items, ctx)` | Extra text for a task (current balances, ...). |
+| `notes` | `true`: the agent keeps a notes file between runs, shown in every task. |
+| `batch` | Items per agent run (default 30). |
+| `beforeRun`, `afterRun` | Hooks around each run. |
+| `agent(config)` | `{ tools?, prompt?, extension? }`: tools and a prompt line for every conversation, the chat included (e.g. "look up X in the source"), or a whole pi-durable extension. |
+
+`ctx` has `dir` (the connector's own data directory), `notesPath`, `ledger`,
+`notify(message)`, `log.info/warn`, and `lastSync`.
+
+## Rules
+
+- Node built-ins and `fetch` only; the server's own packages
+  (`@earendil-works/pi-durable`, `@earendil-works/pi-schema`) for agent tools.
+  No new npm packages.
+- Read-only towards the source: fetch and read, never change anything there.
+- The first fetch (`cursor` undefined) should not pass on years of history:
+  start from a recent date, or mark older items with a flag and drop them in
+  `filter` (see `ibkr.ts`).
+- Instructions follow the pattern of the existing ones: automatic run, follow
+  AGENTS.md, check the journal before adding, everything pending, `hledger
+  check`, notify only when the user must act, end with a short reply.
+- After writing or changing one, run `connector_test` (it fetches and renders
+  without saving or booking anything) and `connectors_status`.

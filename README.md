@@ -1,39 +1,50 @@
 # dabloons
 
-An iOS app for the hledger ledger in this repository, and the one Node service
-behind it.
+An iOS app for an [hledger](https://hledger.org) ledger, and the server behind
+it: an AI agent keeps the ledger, fed by connectors (email, your broker, ...),
+and you confirm what it books on your phone.
 
-The journal files in the money checkout are the only source of truth, and this
-service is the only thing that writes them. It does five things:
+## Setup
+
+Needs Node.js 26+ and hledger 1.52+.
+
+```bash
+git clone https://github.com/g-tejas/dabloons && cd dabloons
+./dabloons init ~/ledger      # only if you have no ledger yet
+./dabloons serve --ledger ~/ledger --url https://my-server.example.ts.net:8000 --port 8000
+```
+
+`serve` installs what it needs on first run, starts the server, and prints a QR
+code with a one-time pairing code. Scan it with the iPhone camera (or enter the
+URL and code in the app). Then, in the app, Settings → Connectors: set the AI
+agent's OpenRouter key and the connectors you want (Fastmail, Interactive
+Brokers, ...). `--url` is the address your phone reaches the server at; a
+Tailscale name works well (`tailscale serve` gives it HTTPS).
+
+The journal files are the only source of truth, and this server is the only
+thing that writes them. It does five things:
 
 1. **Serves the ledger.** It builds `finance.sqlite` from the journals in memory
-   whenever a file changes; the app downloads it and queries it on the phone,
-   and Grafana (`../dashboard`) reads the same database from disk.
+   whenever a file changes; the app downloads it and queries it on the phone
+   (`DABLOONS_PUBLISH_SQLITE` also writes it to disk, e.g. for Grafana).
 2. **Speaks the dabloons protocol** with every paired device: one WebSocket each,
    JSON messages both ways (below). Devices pair with a one-time code.
 3. **Hosts the ledger agent.** A [pi-durable](https://www.npmjs.com/package/@earendil-works/pi-durable)
-   agent (Claude Opus 5.5 through OpenRouter) with a full shell in the checkout, inside
-   the container. It edits the journals directly; transactions it adds or edits land as
-   pending (`!`). The app's AI tab is one chat with it. Conversations are
-   durable: a run survives a restart or a dropped request.
-4. **Runs the connectors** (`server/src/connectors/`): each fetches what is new
-   from one source and the agent books it as pending transactions.
-   - **Fastmail**: new mail via JMAP `Email/changes`, pushed by Fastmail within
-     seconds (everything but trash, spam, drafts and sent; no sender list). Bank
-     and card alerts become pending transactions (after the agent checks the
-     ledger does not already have them); a receipt or invoice with no alert yet
-     waits in the agent's notes (`data/connectors/fastmail/notes.md`) until one
-     matches, and is booked from the receipt after 3 days if it never does. A
-     later email about a transaction already in the ledger updates it and marks
-     it pending again.
-   - **Interactive Brokers**: the Activity Flex report every 6 hours; new rows
-     (trades, dividends, tax, fees, interest, transfers) go to the agent as IBKR
-     wrote them. The chat agent can also fetch the report (`ibkr_flex_report`).
-5. **Sends push notifications.** "Ready for review" when pending transactions
-   appear, and anything the agent or a caller sends with `/v1/notify`.
+   agent (Claude Opus 5.5 through OpenRouter by default) with a full shell in the ledger
+   directory. It edits the journals directly; transactions it adds or edits land as
+   pending (`!`) until you confirm them in the app. The app's AI tab is one chat with it.
+   Conversations are durable: a run survives a restart or a dropped request.
+4. **Runs the connectors** (`server/connectors/`): each fetches what is new
+   from one source and the agent books it as pending transactions. Fastmail
+   (new mail, pushed within seconds) and Interactive Brokers (the daily Flex
+   report) come with it; **ask the agent in the chat for another source and it
+   writes the connector itself** (it loads at once and shows up in the app for
+   its credentials).
+5. **Sends push notifications** (with an APNs key): "Ready for review" when
+   pending transactions appear, and whatever the agent sends with its notify tool.
 
-The service never touches git: `../ops/ledger-sync` (a systemd timer on the
-host) commits journal changes every minute and pushes them to GitHub.
+The server never touches git; committing the journals is up to your ledger repo
+(a timer that commits `*.journal` works well).
 
 ## Layout
 
@@ -42,19 +53,23 @@ host) commits journal changes every minute and pushes them to GitHub.
   - `src/ledger/ledger.ts` — the cached build, rebuilt when a journal file changes.
   - `src/protocol.ts` — the dabloons protocol (the full message list is at its top).
   - `src/devices.ts`, `src/cli.ts` — pairing, device tokens, the `dabloons` CLI.
-  - `src/connectors/` — the connector framework (`connector.ts`) and the sources.
+  - `src/connectors.ts`, `src/connector-tools.ts` — the connector host and the agent's tools for building connectors.
+  - `connectors/` — the connectors themselves (one file each) and the guide.
+  - `src/credentials.ts`, `src/privileges.ts` — the credential store and dropping root in the container.
   - `src/agent.ts` — the agent: tools, prompt, the chat, background tasks.
   - `src/pending.ts` — the pending transactions as the app shows them.
   - `src/journal.ts` — edits without AI (confirming a pending transaction).
   - `src/push.ts` — APNs.
   - `src/main.ts` — HTTP routes, auth, startup.
 - `ios/` — the Expo/React Native app.
-- `deploy/` — a rootless Podman quadlet and the `dabloons` CLI wrapper for it (see `deploy/README.md`).
+- `deploy/` — running it as a rootless Podman quadlet (see `deploy/README.md`).
+- `dabloons` — the command (`serve`, `pair`, `devices`, `revoke`, `init`).
 
 ## Pairing
 
+While no device is paired, `serve` prints a pairing QR code at startup;
 `dabloons pair` (with the quadlet: `deploy/dabloons`, which runs the CLI in the container)
-prints a QR code holding `dabloons://pair?url=<DABLOONS_PUBLIC_URL>&code=<code>`
+prints another. Each is a QR code holding `dabloons://pair?url=<DABLOONS_PUBLIC_URL>&code=<code>`
 and the one-time code (valid 10 minutes). The app scans it (or the iPhone
 Camera opens it), or takes the URL and code typed in, and trades the code for a
 device token (`POST /v1/pair`), kept in the iOS Keychain. Every other request
@@ -73,26 +88,43 @@ types are ignored, so either side can add messages.
 | server → app | `hello` | server name, protocol, this device, current snapshot |
 | server → app | `snapshot` | `{version, loaded_at, size, pending}`: a new database at `GET /v1/snapshot` |
 | server → app | `pending` | `{version, transactions}`: every `!` transaction, ready to show |
-| server → app | `sources` | per connector: `{name, label, ok, lastSync, error, queued, running}` |
+| server → app | `connectors` | the AI agent's settings, then every connector: status and credential fields (`set`, and the value of non-secret ones) |
 | server → app | `ack` / `error` | `{}` / `{code, message}` (`not_found`, `conflict`, `invalid`, `unavailable`, `unknown_type`) |
 | app → server | `hello` | `{app, protocol, push?: {token, environment}}`: the APNs token |
 | app → server | `confirm` | `{id, revision}`: remove the `!` (`conflict` if the transaction changed) |
+| app → server | `connector.configure` | `{name, values}`: set credentials (`""` removes one); `name` `agent` for the agent's key and model |
 
 Every change goes to every connected device. The app keeps confirms until they
 are answered and sends them again after a reconnect.
 
 ## Connectors
 
-A connector (`server/src/connectors/connector.ts`) only knows its source; the
-host does the rest the same way for all of them: when to look (`everyMinutes`,
-a `watch` push), the cursor and a queue on disk, dropping repeats (`key`) and
-noise (`filter`), one durable agent run per batch (`instructions`, `context`,
-`render`, the agent's `notes` between runs), retries, the `beforeRun`/`afterRun`
-hooks, and status for the app. A connector can also give the agent tools and a
-prompt section in every conversation (`agent`), or a whole pi-durable extension.
-To add a source: write a `Connector` in that directory, list it in
-`connectors/index.ts`, and put its keys in the environment (one without them
-stays off). State: `data/connectors/<name>/`.
+One file per connector in `server/connectors/` (the file name is its name),
+loaded at startup and again whenever a file changes. Built-in or written by the
+agent, they are the same thing. A connector only knows its source: the
+credentials it needs (`credentials`, which the app shows as fields), when to
+look (`everyMinutes`, a `watch` push), what is new (`fetch`, `key`, `filter`),
+and how the agent should see it (`instructions`, `context`, `render`, `notes`).
+The host (`server/src/connectors.ts`) does the rest the same way for all: a
+cursor and queue on disk, one durable agent run per batch, retries, the
+`beforeRun`/`afterRun` hooks, status for the app. A connector can also give the
+agent tools and a prompt line in every conversation (`agent`), or a whole
+pi-durable extension. `server/connectors/README.md` is the guide (the agent
+reads it before writing one); the agent tests a connector with
+`connector_test` (a dry run) and sees all of them with `connectors_status`.
+State: `<data>/connectors/<name>/`.
+
+## Credentials
+
+Set in the app (Settings → Connectors), stored in `<credentials>/credentials.json`
+(mode 600), never sent back to the app (it only learns whether each is set).
+Environment variables also work (each credential can name one, e.g.
+`FASTMAIL_API_TOKEN`); the server takes every secret-looking variable out of its
+environment at startup, so the agent's shell does not inherit them. In the
+container (`deploy/`), the credentials are a separate mount owned by the
+container's root: the server opens them, then drops to your user, which the
+agent runs as, so the agent cannot read them. Running bare (`./dabloons serve`),
+the agent runs as the same user as the server and could read the file.
 
 ## HTTP
 
@@ -110,30 +142,18 @@ stays off). State: `data/connectors/<name>/`.
   and streams it.
 - `POST /v1/notify {title, body, url?}` — push to every paired device.
 
-## Run locally
+## Options
 
-Node 26 and hledger 1.52+ are required.
-
-```bash
-cd server
-npm ci
-DABLOONS_JOURNAL=/path/to/a/copy/of/.hledger.journal \
-DABLOONS_HLEDGER=$(command -v hledger) \
-OPENROUTER_API_KEY=... \
-npm run dev
-npm run typecheck
-```
-
-Settings: `DABLOONS_JOURNAL`, `DABLOONS_HLEDGER`, `DABLOONS_DATA_DIR` (agent
-conversations, the chat's ID, devices, connector state), `DABLOONS_PUBLISH_SQLITE` (where Grafana
-reads each build), `DABLOONS_PUBLIC_URL` (the URL phones reach the server at, for
-the pairing QR code), `DABLOONS_NAME` (shown in the app; default the host name),
-`DABLOONS_AGENT_MODEL` (an OpenRouter model ID, default `anthropic/claude-opus-5.5`),
-`OPENROUTER_API_KEY`, `FASTMAIL_API_TOKEN` (read-only; turns on the Fastmail
-connector), `DABLOONS_MAIL_SINCE` (an ISO time: where the very first mail fetch
-starts, default now), `IBKR_FLEX_TOKEN` and `IBKR_FLEX_QUERY_ID` (turn on the IBKR
-connector), and the `DABLOONS_APNS_*` push settings. Point local runs at a copy of the
-journals: the agent writes to whatever `DABLOONS_JOURNAL` names.
+`./dabloons serve` takes `--ledger` (a journal, or a directory with
+`.hledger.journal`; `DABLOONS_JOURNAL`), `--url` (`DABLOONS_PUBLIC_URL`),
+`--port` (`PORT`, default 8000), `--host` (`HOST`, default 0.0.0.0), `--name`
+(`DABLOONS_NAME`, default the host name) and `--data` (`DABLOONS_DATA_DIR`,
+default `~/.local/share/dabloons`). Also: `DABLOONS_CREDENTIALS_DIR` (default
+`<data>/credentials`), `DABLOONS_CONNECTORS_DIR` (default `server/connectors`),
+`DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,
+`DABLOONS_APNS_KEY_ID`, `DABLOONS_APNS_TEAM_ID`, `DABLOONS_APNS_TOPIC` for push.
+For development: `cd server && npm ci && npm run typecheck`; point
+`--ledger` at a copy of your journals, since the agent writes to it.
 
 ## iOS client
 

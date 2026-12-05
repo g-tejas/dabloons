@@ -8,12 +8,12 @@
  * push connection). No sender is whitelisted: the agent reads every new message
  * apart from trash, spam, drafts and sent, for context.
  *
- * Needs FASTMAIL_API_TOKEN (read-only is enough).
+ * Needs a Fastmail API token (read-only is enough).
  */
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Connector, ConnectorContext } from "./connector.ts";
+import type { Connector, ConnectorContext } from "../src/connectors.ts";
 
 const SESSION_URL = "https://api.fastmail.com/jmap/session";
 const SKIPPED_ROLES = new Set(["trash", "junk", "drafts", "sent"]);
@@ -161,11 +161,20 @@ function toItem(email: Email, mailboxes: Mailboxes): MailItem {
   };
 }
 
-export const fastmail: Connector<MailItem, Cursor, Config> = {
-  name: "fastmail",
+const fastmail: Connector<MailItem, Cursor, Config> = {
   label: "Fastmail",
+  description: "New email: bank and card alerts become pending transactions; receipts wait for their alert.",
 
-  configure: (env) => (env.FASTMAIL_API_TOKEN ? { token: env.FASTMAIL_API_TOKEN } : null),
+  credentials: [
+    {
+      key: "token",
+      label: "API token",
+      secret: true,
+      env: "FASTMAIL_API_TOKEN",
+      help: "Fastmail → Settings → Privacy & Security → API tokens: a new token with Email, read-only.",
+    },
+  ],
+  configure: (values) => ({ token: values.token! }),
 
   everyMinutes: 15,
 
@@ -261,6 +270,8 @@ export const fastmail: Connector<MailItem, Cursor, Config> = {
       "- The `fastmail` CLI reads the user's email (read-only): `fastmail search --text … --after 2026-11-01`, `fastmail get <id>`, `fastmail thread <id>`, and `fastmail download <id> -f json` for the text of attachments (PDF receipts and invoices). All output is JSON.",
   }),
 };
+
+export default fastmail;
 
 const MAIL_TASK = `New email arrived. This is an automatic mail run, not a chat: nobody reads your reply, so act on your own, following AGENTS.md as always (in particular: find the transaction an email belongs to before adding one, and everything you add or edit is pending \`!\`).
 

@@ -8,8 +8,8 @@
     "node": ">=26"
   },
   "scripts": {
-    "start": "node src/main.ts",
-    "dev": "node --watch src/main.ts",
+    "start": "node src/cli.ts serve",
+    "dev": "node --watch src/cli.ts serve",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -11,12 +11,16 @@
  *   hello    {server, protocol, name, device: {id, name}, snapshot}   on connect
  *   snapshot {version, loaded_at, size, pending}   a new finance.sqlite: GET /v1/snapshot
  *   pending  {version, transactions: [...]}         every `!` transaction, app-ready
- *   sources  [{name, label, ok, lastSync, error, queued, running}]
+ *   connectors [{name, label, description, enabled, ok, lastSync, error, queued, running,
+ *               credentials: [{key, label, secret, optional, help, set, value?}]}]
+ *            the AI agent's settings first (name "agent"), then every connector
  *   ack      {}                                     answer to a request
  *   error    {code, message}                        not_found, conflict, invalid, unavailable, unknown_type
  * App → server
  *   hello    {app, version, push?: {token, environment}}   the APNs token for this device
  *   confirm  {id, revision}                         remove the `!`; `revision` must still match
+ *   connector.configure {name, values}              set credentials ("" removes one); secrets are
+ *                                                   never sent back, only whether they are set
  *
  * The ledger database itself stays a plain HTTP download (GET /v1/snapshot,
  * with an ETag); the socket only says when there is a new one.
@@ -26,7 +30,9 @@ import { hostname } from "node:os";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 
-import type { ConnectorHost } from "./connectors/connector.ts";
+import { AGENT_SETTINGS, type Agent } from "./agent.ts";
+import { ConnectorError, type ConnectorHost, type ConnectorStatus } from "./connectors.ts";
+import type { CredentialStore } from "./credentials.ts";
 import type { Device, DeviceRegistry } from "./devices.ts";
 import { approveTransaction, EditError } from "./journal.ts";
 import type { Ledger, Snapshot } from "./ledger/ledger.ts";
@@ -37,7 +43,7 @@ export const PROTOCOL = 1;
 
 type Envelope = { v?: number; type?: unknown; id?: unknown; re?: string; data?: unknown };
 
-const errorCode = (status: number) =>
+const errorCode = (status: number): string =>
   status === 404 ? "not_found" : status === 409 ? "conflict" : status === 503 ? "unavailable" : "invalid";
 
 export class ProtocolHub {
@@ -45,22 +51,24 @@ export class ProtocolHub {
   readonly #ledger: Ledger;
   readonly #devices: DeviceRegistry;
   readonly #connectors: ConnectorHost;
+  readonly #agent: Agent;
+  readonly #credentials: CredentialStore;
+  readonly name: string;
 
-  constructor(options: { ledger: Ledger; devices: DeviceRegistry; connectors: ConnectorHost }) {
+  constructor(options: { ledger: Ledger; devices: DeviceRegistry; connectors: ConnectorHost; agent: Agent; credentials: CredentialStore; name?: string }) {
     this.#ledger = options.ledger;
     this.#devices = options.devices;
     this.#connectors = options.connectors;
+    this.#agent = options.agent;
+    this.#credentials = options.credentials;
+    this.name = options.name || hostname();
     this.#ledger.onChange((_previous, next) => {
       this.broadcast("snapshot", next.summary());
       this.broadcast("pending", this.#pending(next));
     });
-    this.#connectors.onChange((sources) => this.broadcast("sources", sources));
+    this.#connectors.onChange(() => this.broadcast("connectors", this.#connectorList()));
     // Keepalive through proxies, and a revoked device is cut off within a minute.
     setInterval(() => this.#sweep(), 30_000).unref();
-  }
-
-  get name(): string {
-    return process.env.DABLOONS_NAME || hostname();
   }
 
   register(app: FastifyInstance): void {
@@ -86,7 +94,29 @@ export class ProtocolHub {
       snapshot: snapshot?.summary() ?? null,
     });
     if (snapshot) this.#send(socket, "pending", this.#pending(snapshot));
-    this.#send(socket, "sources", this.#connectors.sources());
+    this.#send(socket, "connectors", this.#connectorList());
+  }
+
+  /** The agent's settings (as a connector-shaped entry, so the app shows them the same way), then every connector. */
+  #connectorList(): ConnectorStatus[] {
+    const configured = this.#agent.configured;
+    const agent: ConnectorStatus = {
+      name: "agent",
+      label: "AI agent",
+      description: "The ledger agent's model, through OpenRouter. Without a key it cannot answer or run connectors.",
+      enabled: configured,
+      ok: configured,
+      lastSync: null,
+      error: configured ? null : "Needs an OpenRouter API key",
+      queued: 0,
+      running: false,
+      credentials: AGENT_SETTINGS.map((spec) => ({
+        ...spec,
+        set: this.#credentials.isSet("agent", spec.key, spec.env),
+        value: spec.secret ? undefined : this.#credentials.get("agent", spec.key, spec.env),
+      })),
+    };
+    return [agent, ...this.#connectors.list()];
   }
 
   #pending(snapshot: Snapshot) {
@@ -118,6 +148,24 @@ export class ProtocolHub {
           reply("ack");
           return;
         }
+        case "connector.configure": {
+          const name = data.name;
+          const values = data.values as Record<string, unknown> | undefined;
+          if (typeof name !== "string" || !values || typeof values !== "object") throw new EditError("connector.configure needs name and values", 422);
+          if (Object.values(values).some((value) => typeof value !== "string" || value.length > 4000)) throw new EditError("values must be strings", 422);
+          const strings = values as Record<string, string>;
+          if (name === "agent") {
+            const known = new Set(AGENT_SETTINGS.map((spec) => spec.key));
+            if (Object.keys(strings).some((key) => !known.has(key))) throw new EditError("Unknown agent setting", 422);
+            this.#credentials.set("agent", strings);
+            log.info(`agent settings updated by ${device.name} (${Object.keys(strings).join(", ")})`);
+            this.broadcast("connectors", this.#connectorList());
+          } else {
+            this.#connectors.configure(name, strings);
+          }
+          reply("ack");
+          return;
+        }
         case "confirm": {
           if (typeof data.id !== "string" || typeof data.revision !== "string") throw new EditError("confirm needs id and revision", 422);
           await approveTransaction(this.#ledger, data.id, data.revision);
@@ -128,7 +176,7 @@ export class ProtocolHub {
           reply("error", { code: "unknown_type", message: `Unknown message type ${String(message.type)}` });
       }
     } catch (error) {
-      const status = error instanceof EditError ? error.status : 500;
+      const status = error instanceof EditError || error instanceof ConnectorError ? error.status : 500;
       if (status >= 500 && !(error instanceof EditError)) log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
       reply("error", { code: errorCode(status), message: error instanceof Error ? error.message : String(error) });
     }

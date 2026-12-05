@@ -18,9 +18,14 @@ find ios -name Info.plist -not -path '*/Pods/*' -not -path '*/build/*' | while r
 done
 
 rm -rf "$out"
-xcodebuild -workspace ios/dabloons.xcworkspace -scheme dabloons -configuration Release \
-  -destination generic/platform=iOS -archivePath "$out/dabloons.xcarchive" \
-  -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$build" archive -quiet
+archive() {
+  xcodebuild -workspace ios/dabloons.xcworkspace -scheme dabloons -configuration Release \
+    -destination generic/platform=iOS -archivePath "$out/dabloons.xcarchive" \
+    -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$build" archive -quiet
+}
+# The first archive after a fresh prebuild sometimes fails with no error (Expo's
+# prebuilt-framework switch scripts); the second goes through.
+archive || { echo "Archive failed; trying once more"; archive; }
 xcodebuild -exportArchive -archivePath "$out/dabloons.xcarchive" \
   -exportOptionsPlist scripts/ExportOptions.plist -exportPath "$out/export" -allowProvisioningUpdates
 echo "Uploaded build $build"

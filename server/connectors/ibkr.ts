@@ -11,15 +11,15 @@
  *
  * The agent also gets `ibkr_flex_report` for looking things up in the chat.
  *
- * Needs IBKR_FLEX_TOKEN and IBKR_FLEX_QUERY_ID (Client Portal → Reporting →
- * Flex Queries; a read-only Flex Web Service token).
+ * Needs a Flex Web Service token and an Activity Flex query ID (Client Portal
+ * → Reporting → Flex Queries).
  */
 import { createHash } from "node:crypto";
 
 import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 
-import type { Connector } from "./connector.ts";
+import type { Connector } from "../src/connectors.ts";
 
 const BASE = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService";
 /** Report sections whose rows are things that happened (the rest are summaries). */
@@ -84,12 +84,26 @@ function rows(report: string, types: Set<string>): IbkrRow[] {
 
 let lastReport = "";
 
-export const ibkr: Connector<IbkrRow, Cursor, Config> = {
-  name: "ibkr",
+const ibkr: Connector<IbkrRow, Cursor, Config> = {
   label: "Interactive Brokers",
+  description: "The daily Activity Flex report: trades, dividends, tax, fees, interest and transfers become pending transactions.",
 
-  configure: (env) =>
-    env.IBKR_FLEX_TOKEN && env.IBKR_FLEX_QUERY_ID ? { token: env.IBKR_FLEX_TOKEN, queryId: env.IBKR_FLEX_QUERY_ID } : null,
+  credentials: [
+    {
+      key: "token",
+      label: "Flex Web Service token",
+      secret: true,
+      env: "IBKR_FLEX_TOKEN",
+      help: "Client Portal → Reporting → Flex Queries → Flex Web Service Configuration.",
+    },
+    {
+      key: "queryId",
+      label: "Activity Flex query ID",
+      env: "IBKR_FLEX_QUERY_ID",
+      help: "Client Portal → Reporting → Flex Queries: the ID of an Activity Flex query with Trades, Cash Transactions, Transfers, Corporate Actions, Open Positions and Cash Report.",
+    },
+  ],
+  configure: (values) => ({ token: values.token!, queryId: values.queryId! }),
 
   // IBKR updates the report once a day after the close; a few looks a day are plenty.
   everyMinutes: 6 * 60,
@@ -140,6 +154,8 @@ export const ibkr: Connector<IbkrRow, Cursor, Config> = {
       "- `ibkr_flex_report` fetches the user's Interactive Brokers activity (trades, dividends, withholding tax, fees, interest, transfers, positions) straight from IBKR.",
   }),
 };
+
+export default ibkr;
 
 const IBKR_TASK = `New activity at Interactive Brokers (from its daily Flex report). This is an automatic run, not a chat: nobody reads your reply, so act on your own, following AGENTS.md as always (everything you add or edit is pending \`!\`).
 

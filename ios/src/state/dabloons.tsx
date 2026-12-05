@@ -1,6 +1,6 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { DabloonsConnection, type SourceStatus } from '@/lib/protocol';
+import { type ConnectorStatus, DabloonsConnection } from '@/lib/protocol';
 import { forgetToken, serverToken, serverUrl } from '@/lib/server';
 
 import {
@@ -65,8 +65,10 @@ type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
   online: boolean;
   error: string | null;
   lastUpdated: Date | null;
-  /** The server's sources (Fastmail, IBKR, ...) and how they are doing. */
-  sources: SourceStatus[];
+  /** The server's connectors (Fastmail, IBKR, ...; first the AI agent's settings) and how they are doing. */
+  connectors: ConnectorStatus[];
+  /** Set a connector's credentials ('' removes one). */
+  configureConnector: (name: string, values: Record<string, string>) => Promise<void>;
   refresh: () => Promise<void>;
   clearError: () => void;
   /** Sends the confirm (kept until the server answers) and returns at once; settles when the server has done it. */
@@ -143,7 +145,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   // The review queue as the server sends it; until it arrives, the database's.
   const [pending, setPending] = useState<Transaction[] | null>(null);
-  const [sources, setSources] = useState<SourceStatus[]>([]);
+  const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const connectionRef = useRef<DabloonsConnection | null>(null);
   // The ledger version on screen; read by the background watch loop, never during render.
   const versionRef = useRef<string | undefined>(undefined);
@@ -207,7 +209,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
         if (snapshot.version !== versionRef.current) void sync().catch(() => undefined);
       },
       onPending: ({ transactions }) => setPending(transactions),
-      onSources: setSources,
+      onConnectors: setConnectors,
       onConnection: (now, closedBy) => {
         if (closedBy?.code === 4001) forgetToken(url); // unpaired on the server: pair again
         if (now) {
@@ -239,6 +241,12 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     }
   }, [sync]);
 
+  const configureConnector = useCallback((name: string, values: Record<string, string>): Promise<void> => {
+    const connection = connectionRef.current;
+    if (!connection) return Promise.reject(new Error('Not connected to a server'));
+    return connection.configureConnector(name, values);
+  }, []);
+
   const approveTransaction = useCallback((transaction: Transaction): Promise<void> => {
     const connection = connectionRef.current;
     if (!connection) return Promise.reject(new Error('Not connected to a server'));
@@ -264,12 +272,13 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       online,
       error,
       lastUpdated,
-      sources,
+      connectors,
+      configureConnector,
       refresh,
       clearError: () => setError(null),
       approveTransaction,
     }),
-    [approveTransaction, data, error, lastUpdated, loading, online, pending, refresh, refreshing, sources],
+    [approveTransaction, configureConnector, connectors, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
   );
 
   return <DabloonsContext.Provider value={value}>{children}</DabloonsContext.Provider>;

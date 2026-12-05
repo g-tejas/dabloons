@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# The dabloons server's command. From a clone of this repo:
+#   ./dabloons serve --ledger ~/ledger --url https://my-server:8000 --port 8000
+# installs what it needs on first run, starts the server, and prints a QR code to
+# pair the app. `./dabloons help` lists the other commands.
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "$node_major" -lt 26 ]; then
+  echo "dabloons needs Node.js 26 or newer: https://nodejs.org" >&2
+  exit 1
+fi
+if [ "${1:-}" = serve ] && ! command -v "${DABLOONS_HLEDGER:-hledger}" >/dev/null 2>&1; then
+  echo "dabloons needs hledger 1.52 or newer on PATH: https://hledger.org/install.html" >&2
+  exit 1
+fi
+# Install (or update) the server's packages when the lock file is newer than them.
+if [ ! -f "$here/server/node_modules/.package-lock.json" ] || [ "$here/server/package-lock.json" -nt "$here/server/node_modules/.package-lock.json" ]; then
+  (cd "$here/server" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund >&2)
+fi
+exec node "$here/server/src/cli.ts" "$@"

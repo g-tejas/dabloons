@@ -1,81 +1,85 @@
-# Deploying the dabloons server with Podman
+# Running dabloons as a Podman service
 
-The API runs as a rootless Podman quadlet and is reachable only on the tailnet.
+`./dabloons serve` is enough to run the server. For a long-running host, the
+quadlet here runs it as a rootless Podman container that restarts on failure
+and keeps the credentials from the agent.
 
 ```
 iPhone ──Tailscale──► https://<host>.<tailnet>.ts.net:8444   (tailscale serve)
                          └─► 127.0.0.1:8020 ─► dabloons container :8000
-                                                  ├─ /ledger  = ~/git/money (read-write: the agent edits it)
-                                                  ├─ /publish = ~/.local/share/money-dashboard/ledger
-                                                  └─ /data    = ~/.local/share/dabloons/data (agent.sqlite, chat.json, devices.json, connectors/)
+                               ├─ /dabloons    = this checkout (the code; the agent adds connectors here)
+                               ├─ /ledger      = your ledger (the agent edits the journals)
+                               ├─ /data        = agent.sqlite, chat.json, devices.json, connectors/
+                               └─ /credentials = credentials.json (root-owned: the agent cannot read it)
 ```
 
-The journal files in `~/git/money` are the only source of truth, and this
-service is the only thing that writes them (see `../README.md`). It builds
-`finance.sqlite` from them in memory whenever a file changes and writes each
-build to `/publish` for Grafana; the ledger agent edits the checkout with a full
-shell inside the container. The service never touches git: `ops/ledger-sync`
-(a systemd timer on the host) commits journal changes and pushes them every
-minute. The endpoints are listed in `../README.md`.
+The image holds only Node and the agent's tools; the code runs from the
+checkout, so `git pull` and a restart update it. The server starts as the
+container's root, opens the credentials and the APNs key, then drops to your
+user (the one that owns the ledger and data), which the agent runs as too.
 
-## First-time setup
+## Setup
 
 ```bash
-# 1. Image
-podman build -t localhost/dabloons:latest ~/git/money/dabloons/server
+# 1. The image and the server's packages
+podman build -t localhost/dabloons:latest ~/git/dabloons/server
+(cd ~/git/dabloons/server && npm ci --omit=dev --ignore-scripts)
 
-# 2. APNs key (Apple Developer → Keys). The key never goes in git.
-podman secret create dabloons-apns-key ~/.config/dabloons/AuthKey_<KEYID>.p8
+# 2. This host's settings (not secrets)
+mkdir -p ~/.config/dabloons ~/.local/share/dabloons/data ~/.local/share/dabloons/credentials
+cat > ~/.config/dabloons/server.env <<'ENV'
+DABLOONS_PUBLIC_URL=https://<host>.<tailnet>.ts.net:8444
+DABLOONS_NAME=<host>
+# Push (optional): Apple Developer → Keys → an APNs key
+DABLOONS_APNS_KEY_ID=<KEYID>
+DABLOONS_APNS_TEAM_ID=<TEAMID>
+DABLOONS_APNS_TOPIC=<the app's bundle ID>
+ENV
 
-# 3. Keys for the agent (never in git)
-install -m 600 /dev/null ~/.config/dabloons/agent.env
-#    then add OPENROUTER_API_KEY=... and FASTMAIL_API_TOKEN=... (Fastmail →
-#    Settings → Privacy & Security → API tokens: Email, read-only), and for
-#    IBKR: IBKR_FLEX_TOKEN=... and IBKR_FLEX_QUERY_ID=... (Client Portal →
-#    Reporting → Flex Queries). A connector is off without its keys. The quadlet
-#    also mounts ~/git/fastmail-cli/bin/fastmail for the agent (build it there first).
+# 3. Push (optional): the .p8 key, only in podman's secret store
+podman secret create dabloons-apns-key ~/Downloads/AuthKey_<KEYID>.p8
 
-# 4. Data directories
-mkdir -p ~/.local/share/dabloons/data ~/.local/share/money-dashboard/ledger
-
-# 5. Quadlet
-cp ~/git/money/dabloons/deploy/dabloons.container ~/.config/containers/systemd/
+# 4. The quadlet: copy it, then edit the lines marked EDIT (checkout, ledger, hledger)
+cp ~/git/dabloons/deploy/dabloons.container ~/.config/containers/systemd/
 systemctl --user daemon-reload
 systemctl --user start dabloons
 
-# 6. Tailnet HTTPS
+# 5. HTTPS on the tailnet
 tailscale serve --bg --https=8444 http://127.0.0.1:8020
 
-# 7. The dabloons CLI, then pair the phone (scan the QR code in the app)
-install -m 755 ~/git/money/dabloons/deploy/dabloons ~/.local/bin/dabloons
+# 6. Pair the phone: the QR code is in the log on first start, or make another
+journalctl --user -u dabloons -o cat | tail -40
+install -m 755 ~/git/dabloons/deploy/dabloons ~/.local/bin/dabloons
 dabloons pair
 ```
+
+Then set the AI agent's key and the connectors' credentials in the app
+(Settings → Connectors). To bind extra files into the container (a `fastmail`
+CLI for the agent, a directory for `DABLOONS_PUBLISH_SQLITE`), add `Volume=`
+lines to your copy of the quadlet.
 
 ## Updating
 
 ```bash
-podman build -t localhost/dabloons:latest ~/git/money/dabloons/server
-# only if deploy/dabloons.container changed:
-cp ~/git/money/dabloons/deploy/dabloons.container ~/.config/containers/systemd/ && systemctl --user daemon-reload
+cd ~/git/dabloons && git pull
+(cd server && npm ci --omit=dev --ignore-scripts)   # when package-lock.json changed
 systemctl --user restart dabloons
 ```
+
+Rebuild the image only when `server/Dockerfile` changes.
 
 ## Operations
 
 ```bash
 systemctl --user status dabloons
 journalctl --user -u dabloons -f
+dabloons devices; dabloons revoke <id|name>
 curl -s https://<host>.<tailnet>.ts.net:8444/v1/health
 ```
-
-`dabloons devices` lists paired phones; `dabloons revoke <id|name>` unpairs one.
 
 `~/.local/share/dabloons/data` holds the agent's conversations
 (`agent.sqlite`), the chat's conversation ID (`chat.json`), paired devices
 (`devices.json`: hashes of their tokens, APNs tokens), and `connectors/<name>/`:
-each connector's cursor and queue (`state.json`) and, for Fastmail, the agent's
-notes between runs (`notes.md`: receipts waiting for a bank alert, which card is
-which account, context). `journalctl --user -u dabloons | grep 'fastmail:\|ibkr:'`
-shows each fetch and agent run with its reply. Financial data lives only
-in the hledger journals in `~/git/money`; every agent change is in its git
-history (`git log --author="dabloons agent"` for the automatic commits' files).
+each connector's cursor and queue (`state.json`) and the agent's notes between
+runs (`notes.md`). `journalctl --user -u dabloons | grep '<connector>:'` shows each
+fetch and agent run with its reply.

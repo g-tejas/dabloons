@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, 
 
 import { PairServer } from '@/components/server-setup';
 import { AppColors } from '@/constants/theme';
-import type { SourceStatus } from '@/lib/protocol';
+import { statusText } from '@/lib/connectors';
 import { checkServer, removeServer, selectServer, serverToken, type ServerCheck, useServers } from '@/lib/server';
 import { useDabloons } from '@/state/dabloons';
 
@@ -18,7 +18,7 @@ import { useDabloons } from '@/state/dabloons';
  */
 export default function SettingsScreen() {
   const { servers, active } = useServers();
-  const { lastUpdated, sources } = useDabloons();
+  const { lastUpdated, connectors } = useDabloons();
   const [checks, setChecks] = useState<Record<string, ServerCheck | undefined>>({});
   const [pairing, setPairing] = useState(false);
 
@@ -101,26 +101,35 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        {sources.length ? (
+        {connectors.length ? (
           <>
-            <Text style={styles.section}>SOURCES</Text>
+            <Text style={styles.section}>CONNECTORS</Text>
             <View style={styles.card}>
-              {sources.map((source, index) => (
-                <View key={source.name} style={[styles.row, index > 0 && styles.divider]}>
-                  <Ionicons
-                    color={source.ok ? AppColors.positive : AppColors.danger}
-                    name={source.ok ? 'checkmark-circle-outline' : 'alert-circle-outline'}
-                    size={22}
-                  />
-                  <View style={styles.rowText}>
-                    <Text style={styles.rowTitle}>{source.label}</Text>
-                    <Text numberOfLines={2} style={[styles.rowDetail, !source.ok && styles.statusBad]}>
-                      {sourceStatus(source)}
-                    </Text>
-                  </View>
-                </View>
-              ))}
+              {connectors.map((connector, index) => {
+                const healthy = connector.enabled && connector.ok;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    key={connector.name}
+                    onPress={() => router.push({ pathname: '/connector', params: { name: connector.name } })}
+                    style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}>
+                    <Ionicons
+                      color={healthy ? AppColors.positive : connector.enabled ? AppColors.danger : AppColors.textTertiary}
+                      name={healthy ? 'checkmark-circle-outline' : connector.enabled ? 'alert-circle-outline' : 'pause-circle-outline'}
+                      size={22}
+                    />
+                    <View style={styles.rowText}>
+                      <Text style={styles.rowTitle}>{connector.label}</Text>
+                      <Text numberOfLines={2} style={[styles.rowDetail, connector.enabled && !connector.ok && styles.statusBad]}>
+                        {statusText(connector)}
+                      </Text>
+                    </View>
+                    <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={18} />
+                  </Pressable>
+                );
+              })}
             </View>
+            <Text style={styles.footnote}>Ask the agent in the chat to add a connector for another source; it shows up here.</Text>
           </>
         ) : null}
 
@@ -147,14 +156,6 @@ export default function SettingsScreen() {
 
 function time(date: Date) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
-function sourceStatus(source: SourceStatus) {
-  if (source.error) return source.error;
-  const parts = [source.lastSync ? `Checked ${time(new Date(source.lastSync))}` : 'Not checked yet'];
-  if (source.running) parts.push('the agent is reading new items');
-  else if (source.queued) parts.push(`${source.queued} waiting`);
-  return parts.join(' · ');
 }
 
 const styles = StyleSheet.create({

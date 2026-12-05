@@ -12,14 +12,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createModels, type Models } from "@earendil-works/pi-ai/models";
+import { createModels } from "@earendil-works/pi-ai/models";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
-import { createRegistry, defineExtension, defineTool, Harness, section, type Conversation, type Extension } from "@earendil-works/pi-durable";
+import { createRegistry, defineExtension, defineTool, Harness, section, type Conversation, type Extension, type Registry } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
 
+import type { CredentialStore } from "./credentials.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import type { Notifier } from "./push.ts";
@@ -47,17 +48,27 @@ const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your w
 - Charts: when the user asks for a chart (or one clearly answers better than words), get the numbers with query_ledger, then put the chart in the reply as a fenced \`\`\`html block; the app renders it inline (a web view, full chat width, about 340px wide). Write only a body fragment (no <html>/<head>), self-contained, with the data embedded; load at most one charting library from https://cdn.jsdelivr.net/npm/ with a pinned version (e.g. chart.js@4.4.1/dist/chart.umd.min.js, echarts@5.5.1/dist/echarts.min.js, d3@7.9.0/dist/d3.min.js), or draw SVG yourself. No other network requests. Size it to the width (responsive, maintainAspectRatio off, a container about 240-320px tall); the page reports its own height.
   Use the app's design language, defined as CSS variables on the page: background var(--bg) #1B1A18 (already set; keep chart backgrounds transparent), text var(--text) #F5F1EA, secondary var(--text-2) #B1AAA0, muted var(--text-3) #787168, grid and borders var(--border) #38342F, main series var(--accent) #E6E0D6, good var(--positive) #8FB69B, warning var(--warning) #D2A56E, bad var(--danger) #FF827A, and for several series, in order: var(--c1) #E6E0D6, var(--c2) #D2A56E, var(--c3) #8FB69B, var(--c4) #B7A2C8, var(--c5) #E58A7A, var(--c6) #7FA6C4. Font var(--font) (the system font), 11-13px for axes and labels. Libraries that take colours in JavaScript need the hex values (or read them with getComputedStyle). Keep it calm: thin lines, subtle grid, no 3D, shadows or gradients beyond a faint area fill, money as S$ with thousands separators, exact account names (expenses:food) as labels. One chart per block; a one-line takeaway in text above it.`;
 
+/** The agent's own settings, set from the app like a connector's credentials (scope `agent`). */
+export const AGENT_SETTINGS = [
+  { key: "openrouterApiKey", label: "OpenRouter API key", secret: true, env: "OPENROUTER_API_KEY", help: "openrouter.ai → Keys. The agent's model runs through OpenRouter." },
+  { key: "model", label: "Model", optional: true, env: "DABLOONS_AGENT_MODEL", help: "An OpenRouter model ID. Default anthropic/claude-opus-5.5." },
+];
+const DEFAULT_MODEL = "anthropic/claude-opus-5.5";
+
 export class Agent {
   readonly harness: Harness;
+  /** Install or replace extensions while running (connectors add theirs). */
+  readonly registry: Registry;
   readonly #chatFile: string;
   #chatId: string | undefined;
   /** The conversation before the last clear, for undo. */
   #previousId: string | undefined;
-  readonly #model: { provider: string; modelId: string };
+  readonly #credentials: CredentialStore;
   readonly #cwd: string;
 
-  private constructor(harness: Harness, chatFile: string, model: { provider: string; modelId: string }, cwd: string) {
+  private constructor(harness: Harness, registry: Registry, chatFile: string, credentials: CredentialStore, cwd: string) {
     this.harness = harness;
+    this.registry = registry;
     this.#chatFile = chatFile;
     try {
       const saved = JSON.parse(readFileSync(chatFile, "utf8")) as { conversation?: string; previous?: string };
@@ -66,31 +77,38 @@ export class Agent {
     } catch {
       // no chat yet: created with the first message
     }
-    this.#model = model;
+    this.#credentials = credentials;
     this.#cwd = cwd;
+  }
+
+  /** The model, read on every use so a change in the app applies to the next request. */
+  get #model(): { provider: string; modelId: string } {
+    return { provider: "openrouter", modelId: this.#credentials.get("agent", "model", "DABLOONS_AGENT_MODEL") || DEFAULT_MODEL };
+  }
+
+  /** Whether the model key is set (without it the agent cannot answer). */
+  get configured(): boolean {
+    return this.#credentials.isSet("agent", "openrouterApiKey", "OPENROUTER_API_KEY");
   }
 
   static async open(options: {
     dataDir: string;
     ledger: Ledger;
     notifier: Notifier;
-    models?: Models;
-    model?: { provider: string; modelId: string };
-    /** More tools, prompt sections and hooks: the connectors' (connectors/connector.ts). */
+    credentials: CredentialStore;
+    /** More tools, prompt sections and hooks (connectors add theirs later through `registry`). */
     extensions?: Extension[];
   }) {
-    const { dataDir, ledger, notifier } = options;
-    let models = options.models;
-    if (!models) {
-      const openrouter = createModels();
-      // The key comes from the environment: OPENROUTER_API_KEY.
-      openrouter.setProvider(openrouterProvider());
-      models = openrouter;
-    }
-    const model = options.model ?? {
-      provider: "openrouter",
-      modelId: process.env.DABLOONS_AGENT_MODEL ?? "anthropic/claude-opus-5.5",
-    };
+    const { dataDir, ledger, notifier, credentials } = options;
+    // The OpenRouter key: set in the app (the credential store), else OPENROUTER_API_KEY.
+    const models = createModels({
+      authContext: {
+        // Secret environment variables live in the credential store (moved out of the shell's reach).
+        env: async (name) => (name === "OPENROUTER_API_KEY" ? credentials.get("agent", "openrouterApiKey", name) : credentials.get("env", name, name)),
+        fileExists: async () => false,
+      },
+    });
+    models.setProvider(openrouterProvider());
 
     const queryLedger = defineTool({
       name: "query_ledger",
@@ -140,7 +158,7 @@ export class Agent {
     );
     harness.resume(); // finish runs a previous process left unfinished
 
-    return new Agent(harness, join(dataDir, "chat.json"), model, ledger.root);
+    return new Agent(harness, registry, join(dataDir, "chat.json"), credentials, ledger.root);
   }
 
   /** The one chat's conversation, created on first use. */

@@ -20,14 +20,31 @@ import type { LedgerMeta, Transaction } from '@/lib/types';
 
 export const PROTOCOL = 1;
 
-export type SourceStatus = {
+export type CredentialField = {
+  key: string;
+  label: string;
+  /** Write-only: never sent back, only whether it is set. */
+  secret?: boolean;
+  optional?: boolean;
+  help?: string;
+  set: boolean;
+  /** The current value of a non-secret one. */
+  value?: string;
+};
+
+/** A connector (or, named "agent", the AI agent's settings) as the server reports it. */
+export type ConnectorStatus = {
   name: string;
   label: string;
+  description: string;
+  /** Every required credential is set, so it runs. */
+  enabled: boolean;
   ok: boolean;
   lastSync: string | null;
   error: string | null;
   queued: number;
   running: boolean;
+  credentials: CredentialField[];
 };
 
 export type SnapshotSummary = LedgerMeta & { size: number; pending: number };
@@ -36,7 +53,7 @@ export type ProtocolEvents = {
   /** The server's ledger version (on connect and whenever it changes). */
   onSnapshot: (snapshot: SnapshotSummary) => void;
   onPending: (pending: { version: string; transactions: Transaction[] }) => void;
-  onSources: (sources: SourceStatus[]) => void;
+  onConnectors: (connectors: ConnectorStatus[]) => void;
   /** Connected or not; `closedBy` is set when the server closed it on purpose (4001: unpaired). */
   onConnection: (connected: boolean, closedBy?: { code: number; reason: string }) => void;
 };
@@ -108,6 +125,15 @@ export class DabloonsConnection {
     this.#delay = 1000;
     this.#close();
     this.#connect();
+  }
+
+  /** Set a connector's credentials (an empty value removes one); resolves when the server has them. Not queued: needs a connection. */
+  configureConnector(name: string, values: Record<string, string>): Promise<void> {
+    if (!this.#open) return Promise.reject(new Error('Not connected to the server'));
+    const message: Outgoing = { id: `k${Date.now().toString(36)}${(this.#seq++).toString(36)}`, type: 'connector.configure', data: { name, values } };
+    const done = new Promise<void>((resolve, reject) => this.#waiting.set(message.id, { resolve, reject }));
+    this.#send(message);
+    return done;
   }
 
   /** Remove the `!` from a pending transaction; resolves when the server has done it. */
@@ -194,8 +220,8 @@ export class DabloonsConnection {
       case 'pending':
         this.#events.onPending(message.data as { version: string; transactions: Transaction[] });
         return;
-      case 'sources':
-        this.#events.onSources(message.data as SourceStatus[]);
+      case 'connectors':
+        this.#events.onConnectors(message.data as ConnectorStatus[]);
         return;
       case 'ack':
       case 'error': {

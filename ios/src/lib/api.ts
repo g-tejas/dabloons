@@ -1,0 +1,97 @@
+import { forgetToken, serverToken, serverUrl } from '@/lib/server';
+import type { ChatSession, Health } from '@/lib/types';
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/** The active server's base URL; throws when none is set (the app asks for one first). */
+export function apiUrl(): string {
+  const url = serverUrl();
+  if (!url) throw new ApiError('No server set');
+  return url;
+}
+
+/** Headers every request to the active server carries: this device's token. */
+export function authHeaders(): Record<string, string> {
+  const token = serverToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** A 401: the server no longer knows this device (unpaired), so its token goes and the app asks to pair again. */
+export function unpaired(url: string): ApiError {
+  forgetToken(url);
+  return new ApiError('This device is not paired with the server any more. Pair it again.', 401);
+}
+
+function detailMessage(detail: unknown): string | undefined {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) =>
+        typeof item === 'object' && item && 'msg' in item ? String(item.msg) : String(item),
+      )
+      .join('\n');
+  }
+  return undefined;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = apiUrl();
+  let response: Response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...authHeaders(),
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(`Could not reach dabloons at ${base}`);
+  }
+
+  if (response.status === 401) throw unpaired(base);
+  if (!response.ok) {
+    let message = `${response.status} ${response.statusText}`;
+    try {
+      const body = (await response.json()) as { detail?: unknown };
+      message = detailMessage(body.detail) || message;
+    } catch {
+      // Keep the HTTP status when the response is not JSON.
+    }
+    throw new ApiError(message, response.status);
+  }
+
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+function json(method: string, body?: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
+}
+
+export const dabloonsApi = {
+  health: () => request<Health>('/v1/health'),
+  /** The AI tab's one chat with the ledger agent. */
+  chat: () => request<ChatSession>('/v1/chat'),
+  sendChatMessage: (content: string) => request<ChatSession>('/v1/chat/messages', json('POST', { content })),
+  /** Start over with an empty chat; `undoClearChat` brings the previous one back. */
+  clearChat: () => request<ChatSession>('/v1/chat/clear', { method: 'POST' }),
+  undoClearChat: () => request<ChatSession>('/v1/chat/undo-clear', { method: 'POST' }),
+
+  /** A review comment on a pending transaction; the agent acts on it in the background. */
+  commentOnTransaction: (id: string, revision: string, comment: string) =>
+    request<{ run: string }>('/v1/transactions/comment', json('POST', { id, revision, comment })),
+};

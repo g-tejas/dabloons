@@ -1,0 +1,215 @@
+/**
+ * dabloons server.
+ *
+ * 1. Serves the ledger: finance.sqlite built in memory from the hledger journals
+ *    in the money checkout (the only source of truth) whenever they change.
+ * 2. Speaks the dabloons protocol (protocol.ts) with every paired device over a
+ *    WebSocket: new snapshots, the pending transactions, source status, and
+ *    confirms from the app. Devices pair with a one-time code (devices.ts, cli.ts).
+ * 3. Hosts the ledger agent (pi-durable), which edits the journals directly;
+ *    the app's AI tab talks to it. It never touches git: ops/ledger-sync (a
+ *    systemd timer) commits and pushes journal changes every minute.
+ * 4. Runs the connectors (connectors/): Fastmail, IBKR, ... hand new data to
+ *    the agent, which books it as pending transactions.
+ * 5. Sends push notifications: for new pending transactions, and on request
+ *    (POST /v1/notify, the agent's notify tool).
+ */
+import compress from "@fastify/compress";
+import websocket from "@fastify/websocket";
+import Fastify, { type FastifyReply } from "fastify";
+
+import { Agent, AgentError } from "./agent.ts";
+import { ConnectorHost } from "./connectors/connector.ts";
+import { CONNECTORS } from "./connectors/index.ts";
+import { DeviceRegistry, PairingError, type Device } from "./devices.ts";
+import { EditError } from "./journal.ts";
+import { Ledger, type Snapshot } from "./ledger/ledger.ts";
+import { log } from "./log.ts";
+import { PROTOCOL, ProtocolHub } from "./protocol.ts";
+import { Notifier } from "./push.ts";
+import { runQuery } from "./query.ts";
+import { commentOnTransaction } from "./review.ts";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** The paired device making the request (set by the auth hook). */
+    device: Device | null;
+  }
+}
+
+const dataDir = process.env.DABLOONS_DATA_DIR ?? "data";
+const port = Number(process.env.PORT ?? 8000);
+
+const ledger = Ledger.fromEnv();
+const devices = new DeviceRegistry(`${dataDir}/devices.json`);
+const notifier = new Notifier(devices);
+const agent = await Agent.open({ dataDir, ledger, notifier, extensions: ConnectorHost.extensions(CONNECTORS) });
+
+// "Ready for review" when the journal gains pending (`!`) transactions.
+ledger.onChange((previous, next) => {
+  if (!previous) return;
+  const added = [...next.pending].filter((revision) => !previous.pending.has(revision)).length;
+  if (added <= 0) return;
+  const pending = next.pending.size;
+  const noun = added === 1 ? "transaction" : "transactions";
+  void notifier
+    .send({
+      title: "Ready for review",
+      body: pending === added ? `${added} new ${noun} to review` : `${added} new ${noun} · ${pending} waiting for review`,
+      badge: pending,
+      url: "dabloons://queue",
+      threadId: "review",
+    })
+    .catch((error) => log.warn(`push notification failed: ${error}`));
+});
+const stopWatch = ledger.watch();
+
+// Outside data (email, IBKR, ...) → the agent → pending transactions.
+const connectors = ConnectorHost.start(CONNECTORS, { agent, ledger, notifier, dataDir });
+const hub = new ProtocolHub({ ledger, devices, connectors });
+
+const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
+await app.register(compress, { customTypes: /^application\/(json|vnd\.sqlite3)/, threshold: 1000 });
+await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
+
+class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+app.setErrorHandler((error: Error & { statusCode?: number; status?: number }, _request, reply) => {
+  const status =
+    error instanceof HttpError || error instanceof EditError ? error.status
+    : error instanceof PairingError ? 403
+    : error instanceof AgentError ? 409
+    : error.statusCode ?? 500;
+  if (status >= 500) log.error(error.stack ?? String(error));
+  void reply.status(status).send({ detail: error.message });
+});
+
+async function snapshot(): Promise<Snapshot> {
+  const current = await ledger.current();
+  if (!current) throw new HttpError(503, ledger.error ?? "The ledger has not been built yet");
+  return current;
+}
+
+const text = (value: unknown, name: string, max = 20_000): string => {
+  if (typeof value !== "string" || !value.trim()) throw new HttpError(422, `${name} is required`);
+  if (value.length > max) throw new HttpError(422, `${name} is too long`);
+  return value;
+};
+
+// --- pairing and auth ---------------------------------------------------------------
+
+// Everything but these needs a paired device's token.
+const OPEN = new Set(["/v1/health", "/v1/pair"]);
+app.decorateRequest("device", null);
+app.addHook("onRequest", async (request) => {
+  if (OPEN.has(request.url.split("?")[0]!)) return;
+  const header = request.headers.authorization;
+  const device = devices.authenticate(header?.startsWith("Bearer ") ? header.slice(7).trim() : undefined);
+  if (!device) throw new HttpError(401, "This device is not paired with this server. Pair it again with `dabloons pair`.");
+  request.device = device;
+});
+
+app.get("/v1/health", async () => ({ status: "ok", server: "dabloons", name: hub.name, protocol: PROTOCOL, push: notifier.configured }));
+
+// A one-time code from `dabloons pair` → this device's token (shown once).
+app.post<{ Body: { code?: string; name?: string } }>("/v1/pair", async (request) => {
+  const { device, token } = devices.pair(text(request.body?.code, "code", 40), typeof request.body?.name === "string" ? request.body.name : "Device");
+  log.info(`paired ${device.name} (${device.id})`);
+  return { token, device: { id: device.id, name: device.name }, server: { name: hub.name, protocol: PROTOCOL } };
+});
+
+// --- the protocol -------------------------------------------------------------------
+
+hub.register(app);
+
+// --- ledger ---------------------------------------------------------------------
+
+app.get("/v1/snapshot", async (request, reply: FastifyReply) => {
+  const current = await snapshot();
+  const etag = `"${current.version}"`;
+  reply.headers({ etag, "x-ledger-version": current.version, "cache-control": "no-cache" });
+  if (request.headers["if-none-match"] === etag) return reply.status(304).send();
+  return reply.type("application/vnd.sqlite3").send(Buffer.from(current.data.buffer, current.data.byteOffset, current.data.byteLength));
+});
+
+app.get<{ Querystring: { sql?: string } }>("/v1/ledger/query", async (request) => {
+  try {
+    return runQuery(await snapshot(), text(request.query.sql, "sql"));
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(400, `SQL error: ${(error as Error).message}`);
+  }
+});
+
+// A comment from the review: the agent acts on it in the background; answers at once.
+app.post<{ Body: { id?: string; revision?: string; comment?: string } }>("/v1/transactions/comment", async (request, reply) => {
+  const { id, revision, comment } = request.body ?? {};
+  const run = await commentOnTransaction(agent, ledger, text(id, "id"), text(revision, "revision"), text(comment, "comment", 4000));
+  return reply.status(202).send({ run });
+});
+
+// --- notifications ----------------------------------------------------------------
+
+app.post<{ Body: { title?: string; body?: string; url?: string } }>("/v1/notify", async (request) => {
+  const delivered = await notifier.send({
+    title: text(request.body?.title, "title", 200),
+    body: text(request.body?.body, "body", 2000),
+    url: request.body?.url,
+  });
+  return { delivered };
+});
+
+// --- AI tab: one chat with the ledger agent ------------------------------------------
+
+app.get("/v1/chat", async () => agent.chat());
+
+app.post<{ Body: { content?: string } }>("/v1/chat/messages", async (request) => agent.send(text(request.body?.content, "content")));
+
+// Start over with an empty conversation; undo-clear goes back to the one before.
+app.post("/v1/chat/clear", async () => agent.clear());
+app.post("/v1/chat/undo-clear", async () => agent.undoClear());
+
+// Server-sent events: one `data:` line per frame (the chat + what the agent is doing).
+app.get("/v1/chat/stream", async (request, reply) => {
+  const controller = new AbortController();
+  reply.hijack();
+  const res = reply.raw;
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+    "x-accel-buffering": "no",
+  });
+  const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), 15_000);
+  request.raw.on("close", () => controller.abort());
+  try {
+    await agent.stream((frame) => res.write(`data: ${JSON.stringify(frame)}\n\n`), controller.signal);
+  } catch (error) {
+    res.write(`event: error\ndata: ${JSON.stringify({ detail: (error as Error).message })}\n\n`);
+  } finally {
+    clearInterval(heartbeat);
+    res.end();
+  }
+});
+
+// ---------------------------------------------------------------------------------
+
+const shutdown = async () => {
+  stopWatch();
+  connectors.stop();
+  hub.close();
+  await app.close();
+  await agent.close();
+  process.exit(0);
+};
+process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());
+
+await app.listen({ host: process.env.HOST ?? "0.0.0.0", port });
+log.info(`dabloons listening on :${port}`);

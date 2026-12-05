@@ -1,0 +1,388 @@
+/**
+ * The ledger agent: a pi-durable harness with full access to the money checkout.
+ *
+ * It runs with the coding tools (read, write, edit, bash) in the checkout, plus
+ * tools to query the ledger database and send push notifications, and whatever
+ * the configured connectors add (connectors/). Conversations
+ * are durable (stored in agent.sqlite): a run survives a restart or a dropped
+ * request and finishes anyway. The iOS AI tab is one chat: one conversation,
+ * whose ID is kept in chat.json (pi-durable compacts it as it grows).
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { createModels, type Models } from "@earendil-works/pi-ai/models";
+import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
+import { createRegistry, defineExtension, defineTool, Harness, section, type Conversation, type Extension } from "@earendil-works/pi-durable";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { CodingTools } from "@earendil-works/pi-durable/tools";
+import { num, obj, opt, str } from "@earendil-works/pi-schema";
+
+import type { Ledger } from "./ledger/ledger.ts";
+import { log } from "./log.ts";
+import type { Notifier } from "./push.ts";
+import { runQuery } from "./query.ts";
+
+const context = BACKGROUND_CONTEXT;
+
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; created_at: string };
+export type ChatSession = {
+  /** The conversation; it changes when the chat is cleared. */
+  id: string;
+  /** True while the agent is still working on the last message. */
+  running: boolean;
+  messages: ChatMessage[];
+};
+
+const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your working directory is the git checkout that holds it; the hledger journals there are the single source of truth, and you have full access to them and a full shell.
+
+- Read AGENTS.md in the working directory before changing anything: it has the journal layout, conventions and workflows (reconciliation, amortization, travel tags), and you follow it.
+- Transactions you add or edit are pending: mark them \`!\` (e.g. \`2026-11-29 ! Payee | note\`) so the user reviews them in the app, unless the user explicitly asks for them confirmed. Never remove a \`!\` unless the user explicitly tells you to. You may edit or remove any transaction when asked.
+- After every change run \`hledger -f .hledger.journal check\` and fix what it reports. Never leave the journal failing.
+- Journal changes are committed and pushed automatically within a minute; do not commit or push yourself.
+- Use query_ledger for numbers (balances, spending, history) and notify to reach the user's phone, for example when they asked to be told or when something needs their attention.
+- The user reads your replies on a phone: answer briefly and plainly, with amounts in S$. Replies are rendered as markdown.
+- Charts: when the user asks for a chart (or one clearly answers better than words), get the numbers with query_ledger, then put the chart in the reply as a fenced \`\`\`html block; the app renders it inline (a web view, full chat width, about 340px wide). Write only a body fragment (no <html>/<head>), self-contained, with the data embedded; load at most one charting library from https://cdn.jsdelivr.net/npm/ with a pinned version (e.g. chart.js@4.4.1/dist/chart.umd.min.js, echarts@5.5.1/dist/echarts.min.js, d3@7.9.0/dist/d3.min.js), or draw SVG yourself. No other network requests. Size it to the width (responsive, maintainAspectRatio off, a container about 240-320px tall); the page reports its own height.
+  Use the app's design language, defined as CSS variables on the page: background var(--bg) #1B1A18 (already set; keep chart backgrounds transparent), text var(--text) #F5F1EA, secondary var(--text-2) #B1AAA0, muted var(--text-3) #787168, grid and borders var(--border) #38342F, main series var(--accent) #E6E0D6, good var(--positive) #8FB69B, warning var(--warning) #D2A56E, bad var(--danger) #FF827A, and for several series, in order: var(--c1) #E6E0D6, var(--c2) #D2A56E, var(--c3) #8FB69B, var(--c4) #B7A2C8, var(--c5) #E58A7A, var(--c6) #7FA6C4. Font var(--font) (the system font), 11-13px for axes and labels. Libraries that take colours in JavaScript need the hex values (or read them with getComputedStyle). Keep it calm: thin lines, subtle grid, no 3D, shadows or gradients beyond a faint area fill, money as S$ with thousands separators, exact account names (expenses:food) as labels. One chart per block; a one-line takeaway in text above it.`;
+
+export class Agent {
+  readonly harness: Harness;
+  readonly #chatFile: string;
+  #chatId: string | undefined;
+  /** The conversation before the last clear, for undo. */
+  #previousId: string | undefined;
+  readonly #model: { provider: string; modelId: string };
+  readonly #cwd: string;
+
+  private constructor(harness: Harness, chatFile: string, model: { provider: string; modelId: string }, cwd: string) {
+    this.harness = harness;
+    this.#chatFile = chatFile;
+    try {
+      const saved = JSON.parse(readFileSync(chatFile, "utf8")) as { conversation?: string; previous?: string };
+      this.#chatId = saved.conversation;
+      this.#previousId = saved.previous;
+    } catch {
+      // no chat yet: created with the first message
+    }
+    this.#model = model;
+    this.#cwd = cwd;
+  }
+
+  static async open(options: {
+    dataDir: string;
+    ledger: Ledger;
+    notifier: Notifier;
+    models?: Models;
+    model?: { provider: string; modelId: string };
+    /** More tools, prompt sections and hooks: the connectors' (connectors/connector.ts). */
+    extensions?: Extension[];
+  }) {
+    const { dataDir, ledger, notifier } = options;
+    let models = options.models;
+    if (!models) {
+      const openrouter = createModels();
+      // The key comes from the environment: OPENROUTER_API_KEY.
+      openrouter.setProvider(openrouterProvider());
+      models = openrouter;
+    }
+    const model = options.model ?? {
+      provider: "openrouter",
+      modelId: process.env.DABLOONS_AGENT_MODEL ?? "anthropic/claude-opus-5.5",
+    };
+
+    const queryLedger = defineTool({
+      name: "query_ledger",
+      description:
+        "Run one read-only SQLite query on the ledger database (built from the journals within seconds of any change). " +
+        "Tables: transactions, transaction_postings, postings, balances_daily, accounts, holdings, prices, meta; amounts in S$. " +
+        "SELECT sql FROM sqlite_master shows the schema with comments.",
+      parameters: obj({ sql: str(), limit: opt(num()) }),
+      execute: async (args) => {
+        const snapshot = await ledger.current();
+        if (!snapshot) throw new Error(ledger.error ?? "The ledger has not been built yet");
+        const result = runQuery(snapshot, args.sql, Math.min(args.limit ?? 200, 2000));
+        return { output: [{ type: "text", text: JSON.stringify(result) }] };
+      },
+    });
+    const notify = defineTool({
+      name: "notify",
+      description: "Send a push notification to the user's phone. `url` may be a dabloons:// deep link (dabloons://queue opens the review queue).",
+      parameters: obj({ title: str(), body: str(), url: opt(str()) }),
+      execute: async (args) => {
+        const delivered = await notifier.send({ title: args.title, body: args.body, url: args.url });
+        return { output: [{ type: "text", text: delivered ? `Delivered to ${delivered} device(s).` : "No device received it." }] };
+      },
+    });
+    const LedgerExtension = defineExtension({
+      name: "ledger",
+      tools: [queryLedger, notify],
+      sections: [section("preamble", () => PREAMBLE, { tag: false }), section("cwd", (input) => input.env?.cwd)],
+    });
+
+    const registry = createRegistry();
+    registry.install(CodingTools);
+    registry.install(LedgerExtension);
+    for (const extension of options.extensions ?? []) registry.install(extension);
+
+    const storage = await openNodeSqliteStorage(join(dataDir, "agent.sqlite"));
+    const harness = await Harness.open(
+      storage,
+      {
+        models,
+        registry,
+        env: ({ cwd }: { readonly cwd?: string }) => new NodeExecutionEnv({ cwd: cwd ?? ledger.root }),
+        settings: { retry: { maxRetries: 3 } },
+        onReport: (report) => log.warn(`agent: ${report.kind}: ${report.error instanceof Error ? report.error.message : String(report.error)}`),
+      },
+      context,
+    );
+    harness.resume(); // finish runs a previous process left unfinished
+
+    return new Agent(harness, join(dataDir, "chat.json"), model, ledger.root);
+  }
+
+  /** The one chat's conversation, created on first use. */
+  async #conversation(): Promise<Conversation> {
+    if (this.#chatId) {
+      const existing = await this.harness.conversation(this.#chatId as never, context);
+      if (existing) return existing;
+    }
+    const conversation = await this.harness.createConversation(
+      { ownership: { kind: "ownerless" }, agent: { model: this.#model, cwd: this.#cwd } },
+      context,
+    );
+    this.#chatId = String(conversation.id);
+    this.#saveChat();
+    return conversation;
+  }
+
+  #saveChat(): void {
+    writeFileSync(this.#chatFile, JSON.stringify({ conversation: this.#chatId, previous: this.#previousId }));
+  }
+
+  /** Start over: a new, empty conversation. The old one is kept for `undoClear`. */
+  async clear(): Promise<ChatSession> {
+    if ((await this.chat()).running) throw new AgentError("The agent is still answering");
+    this.#previousId = this.#chatId;
+    this.#chatId = undefined;
+    await this.#conversation();
+    return this.chat();
+  }
+
+  /** Go back to the conversation before the last clear. */
+  async undoClear(): Promise<ChatSession> {
+    if (!this.#previousId) throw new AgentError("Nothing to undo");
+    this.#chatId = this.#previousId;
+    this.#previousId = undefined;
+    this.#saveChat();
+    return this.chat();
+  }
+
+  /** Submit a message; the answer arrives on `stream()` (or by reading the chat again). */
+  async send(content: string): Promise<ChatSession> {
+    const conversation = await this.#conversation();
+    // Always on the current model, also when the chat started on an older one.
+    const agent = await conversation.agent(context);
+    if (agent.model?.provider !== this.#model.provider || agent.model?.modelId !== this.#model.modelId) {
+      await conversation.configure({ model: this.#model }, context);
+    }
+    await conversation.submit({ type: "input", content }, context);
+    return this.chat();
+  }
+
+  /**
+   * Live frames for the chat until `signal` aborts: the session (messages,
+   * running) and what the agent is doing right now (the answer as it streams,
+   * tool calls, a retry or a failure). Sends the current frame at once, then
+   * one per change, at most every 150 ms.
+   */
+  async stream(onFrame: (frame: ChatFrame) => void, signal: AbortSignal): Promise<void> {
+    const conversation = await this.#conversation();
+    let messages = await this.#messages(conversation);
+    let lastEntry: unknown;
+    let pending: ViewValue | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let sending = false;
+
+    const emit = async () => {
+      timer = null;
+      if (!pending || sending || signal.aborted) return;
+      const value = pending;
+      pending = null;
+      sending = true;
+      try {
+        const newest = value.entries.at(-1)?.id;
+        if (newest !== lastEntry) {
+          lastEntry = newest;
+          messages = await this.#messages(conversation);
+        }
+        const live = liveFrame(value);
+        const shown = [...messages];
+        if (live.failure && !live.running && shown.at(-1)?.role === "user") {
+          shown.push({ id: "failure", role: "assistant", content: `Could not answer: ${live.failure}`, created_at: new Date().toISOString() });
+        }
+        onFrame({ session: { id: String(conversation.id), running: live.running, messages: shown }, live });
+      } finally {
+        sending = false;
+        if (pending && !timer) timer = setTimeout(() => void emit(), 150);
+      }
+    };
+    const schedule = (value: ViewValue) => {
+      pending = value;
+      timer ??= setTimeout(() => void emit(), 150);
+    };
+
+    const watch = await conversation.watch(context);
+    pending = watch.value as ViewValue;
+    await emit();
+    watch.start(async (call) => {
+      if (call.kind === "value") schedule(call.value as ViewValue);
+    });
+    await new Promise<void>((resolve) => {
+      if (signal.aborted) resolve();
+      else signal.addEventListener("abort", () => resolve(), { once: true });
+    });
+    if (timer) clearTimeout(timer);
+    await watch.stop();
+  }
+
+  async #messages(conversation: Conversation): Promise<ChatMessage[]> {
+    const messages: ChatMessage[] = [];
+    let cursor;
+    do {
+      const page = await conversation.entries({ order: "ascending" }, 500, cursor, context);
+      for (const entry of page.items) {
+        const message = entry.model?.[0] as { role?: string; content?: unknown; timestamp?: number } | undefined;
+        if (!message || (entry.kind !== "pi.user" && entry.kind !== "pi.assistant")) continue;
+        const text = messageText(message.content);
+        if (!text) continue; // tool-call-only turns
+        messages.push({
+          id: String(entry.id),
+          role: entry.kind === "pi.user" ? "user" : "assistant",
+          content: text,
+          created_at: new Date(message.timestamp ?? Date.now()).toISOString(),
+        });
+      }
+      cursor = page.next;
+    } while (cursor);
+    return messages;
+  }
+
+  /** Whether a run is going, and why the last run ended without an answer, if it did. */
+  async #live(conversation: Conversation): Promise<{ running: boolean; failure?: string }> {
+    const watch = await conversation.watch(context, { min: 1, max: 2 });
+    try {
+      type Live = { run?: unknown; runFailure?: { reason?: string; detail?: string } };
+      const live = (watch.value as { docs?: Record<string, Live | undefined> }).docs?.["pi.live"];
+      const failure = live?.runFailure ? live.runFailure.detail ?? live.runFailure.reason : undefined;
+      return { running: Boolean(live?.run), failure };
+    } finally {
+      await watch.stop();
+    }
+  }
+
+  async chat(): Promise<ChatSession> {
+    const conversation = await this.#conversation();
+    const { running, failure } = await this.#live(conversation);
+    const messages = await this.#messages(conversation);
+    // A run that failed after the last message: show why, in place of the answer.
+    if (failure && !running && messages.at(-1)?.role === "user") {
+      messages.push({ id: "failure", role: "assistant", content: `Could not answer: ${failure}`, created_at: new Date().toISOString() });
+    }
+    return { id: String(conversation.id), running, messages };
+  }
+
+  /**
+   * Start a background task (the mail run) in a fresh conversation that is not
+   * a chat, so the app does not list it. Returns its ID for `finishTask`.
+   */
+  async startTask(content: string): Promise<string> {
+    const conversation = await this.harness.createConversation(
+      { ownership: { kind: "ownerless" }, agent: { model: this.#model, cwd: this.#cwd } },
+      context,
+    );
+    await conversation.submit({ type: "input", content }, context);
+    return String(conversation.id);
+  }
+
+  /** Wait for a task to finish (also one a previous process started) and return its last reply or why it failed. */
+  async finishTask(id: string): Promise<{ reply: string; failure?: string }> {
+    const conversation = await this.harness.conversation(id as never, context);
+    if (!conversation) return { reply: "", failure: `No conversation ${id}` };
+    await conversation.waitForIdle(context);
+    const { failure } = await this.#live(conversation);
+    const last = (await this.#messages(conversation)).at(-1);
+    return last?.role === "assistant" ? { reply: last.content, failure } : { reply: "", failure: failure ?? "No answer" };
+  }
+
+  async close(): Promise<void> {
+    await this.harness.close(context);
+  }
+}
+
+/** A chat request that cannot be done right now (HTTP 409). */
+export class AgentError extends Error {}
+
+export type LiveTool = { id: string; name: string; status: string; detail?: string };
+export type LiveFrame = {
+  running: boolean;
+  /** The answer so far, while the model is writing it. */
+  text: string;
+  /** This round's tool calls: name, status (pending, running, done, ...) and the gist of the arguments. */
+  tools: LiveTool[];
+  /** Waiting to retry after a model error. */
+  retry?: string;
+  /** Why the last run ended without an answer. */
+  failure?: string;
+};
+export type ChatFrame = { session: ChatSession; live: LiveFrame };
+
+type ViewEntry = { id: unknown; kind: string; model?: { content?: unknown }[] };
+type ViewValue = {
+  entries: readonly ViewEntry[];
+  docs?: {
+    "pi.live"?: {
+      run?: unknown;
+      generation?: { message?: { content?: unknown }; retry?: { error: string } };
+      tools?: { callId: string; name: string; status: string }[];
+      runFailure?: { reason?: string; detail?: string };
+    };
+  };
+};
+
+function liveFrame(value: ViewValue): LiveFrame {
+  const live = value.docs?.["pi.live"];
+  // Arguments of the tool calls, from the assistant entries in the window.
+  const args = new Map<string, Record<string, unknown>>();
+  for (const entry of value.entries) {
+    if (entry.kind !== "pi.assistant") continue;
+    const content = entry.model?.[0]?.content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content as { type?: string; id?: string; arguments?: Record<string, unknown> }[]) {
+      if (block?.type === "toolCall" && block.id) args.set(block.id, block.arguments ?? {});
+    }
+  }
+  const gist = (a: Record<string, unknown> | undefined) => {
+    const value = a?.command ?? a?.path ?? a?.sql ?? a?.title;
+    return typeof value === "string" ? value.replace(/\s+/g, " ").slice(0, 120) : undefined;
+  };
+  return {
+    running: Boolean(live?.run),
+    text: messageText(live?.generation?.message?.content),
+    tools: (live?.tools ?? []).map((t) => ({ id: t.callId, name: t.name, status: t.status, detail: gist(args.get(t.callId)) })),
+    retry: live?.generation?.retry?.error,
+    failure: live?.runFailure ? live.runFailure.detail ?? live.runFailure.reason : undefined,
+  };
+}
+
+function messageText(content: unknown): string {
+  if (typeof content === "string") return content.trim();
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((part): part is { type: "text"; text: string } => part?.type === "text" && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("\n")
+    .trim();
+}

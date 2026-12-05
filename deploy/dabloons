@@ -1,0 +1,4 @@
+#!/bin/sh
+# dabloons CLI on the host: runs src/cli.ts inside the server's container.
+#   install -m 755 ~/git/money/dabloons/deploy/dabloons ~/.local/bin/dabloons
+exec podman exec -it dabloons node src/cli.ts "$@"

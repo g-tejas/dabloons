@@ -1,0 +1,185 @@
+diff --git a/node_modules/expo/ios/AppDelegates/ExpoAppSceneDelegate.swift b/node_modules/expo/ios/AppDelegates/ExpoAppSceneDelegate.swift
+new file mode 100644
+index 0000000..1aab770
+--- /dev/null
++++ b/node_modules/expo/ios/AppDelegates/ExpoAppSceneDelegate.swift
+@@ -0,0 +1,151 @@
++// Copyright 2015-present 650 Industries. All rights reserved.
++
++import Foundation
++import ExpoModulesCore
++import React
++
++#if os(iOS) || os(tvOS)
++
++/**
++ `UIWindowSceneDelegate` base class for Expo apps. Required by iOS 27, which
++ asserts at launch unless the app adopts the scene-based life cycle.
++ */
++@available(iOSApplicationExtension, unavailable)
++@objc(EXExpoAppSceneDelegate)
++open class ExpoAppSceneDelegate: UIResponder, UIWindowSceneDelegate {
++  open var window: UIWindow?
++
++  open func scene(
++    _ scene: UIScene,
++    willConnectTo session: UISceneSession,
++    options connectionOptions: UIScene.ConnectionOptions
++  ) {
++    guard let windowScene = scene as? UIWindowScene else {
++      return
++    }
++    guard let provider = UIApplication.shared.delegate as? ExpoReactNativeFactoryProvider,
++      let factory = provider.reactNativeFactory else {
++      fatalError(
++        "ExpoAppSceneDelegate couldn't start React Native because the app delegate doesn't provide a "
++        + "React Native factory. Make sure your AppDelegate conforms to ExpoReactNativeFactoryProvider and "
++        + "creates its RCTReactNativeFactory in application(_:didFinishLaunchingWithOptions:)."
++      )
++    }
++
++    let window = UIWindow(windowScene: windowScene)
++    self.window = window
++    provider.window = window
++
++    let browsingWebActivity = connectionOptions.userActivities.first {
++      $0.activityType == NSUserActivityTypeBrowsingWeb
++    }
++    factory.startReactNative(
++      withModuleName: provider.reactNativeFactoryModuleName,
++      in: window,
++      launchOptions: Self.launchOptions(
++        url: connectionOptions.urlContexts.first?.url,
++        userActivity: browsingWebActivity
++      )
++    )
++
++    Self.route(urlContexts: connectionOptions.urlContexts)
++    connectionOptions.userActivities.forEach { Self.route(userActivity: $0) }
++  }
++
++  open func sceneDidDisconnect(_ scene: UIScene) {
++    window = nil
++  }
++
++  open func sceneDidBecomeActive(_ scene: UIScene) {
++    ExpoAppDelegateSubscriberManager.applicationDidBecomeActive(UIApplication.shared)
++  }
++
++  open func sceneWillResignActive(_ scene: UIScene) {
++    ExpoAppDelegateSubscriberManager.applicationWillResignActive(UIApplication.shared)
++  }
++
++  open func sceneWillEnterForeground(_ scene: UIScene) {
++    ExpoAppDelegateSubscriberManager.applicationWillEnterForeground(UIApplication.shared)
++  }
++
++  open func sceneDidEnterBackground(_ scene: UIScene) {
++    ExpoAppDelegateSubscriberManager.applicationDidEnterBackground(UIApplication.shared)
++  }
++
++  open func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
++    Self.route(urlContexts: URLContexts)
++  }
++
++  open func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
++    Self.route(userActivity: userActivity)
++  }
++}
++
++@available(iOSApplicationExtension, unavailable)
++extension ExpoAppSceneDelegate {
++  static func launchOptions(
++    url: URL?,
++    userActivity: NSUserActivity?
++  ) -> [UIApplication.LaunchOptionsKey: Any]? {
++    var launchOptions: [UIApplication.LaunchOptionsKey: Any] = [:]
++    if let url {
++      let urlKey = UIApplication.LaunchOptionsKey(rawValue: "UIApplicationLaunchOptionsURLKey")
++      launchOptions[urlKey] = url
++    }
++    if let userActivity {
++      let userActivityDictionaryKey = UIApplication.LaunchOptionsKey(
++        rawValue: "UIApplicationLaunchOptionsUserActivityDictionaryKey"
++      )
++      launchOptions[userActivityDictionaryKey] = [
++        "UIApplicationLaunchOptionsUserActivityTypeKey": userActivity.activityType,
++        "UIApplicationLaunchOptionsUserActivityKey": userActivity,
++      ]
++    }
++    return launchOptions.isEmpty ? nil : launchOptions
++  }
++
++  public static func route(urlContexts: Set<UIOpenURLContext>) {
++    for context in urlContexts {
++      let options = openURLOptions(from: context.options)
++      _ = ExpoAppDelegateSubscriberManager.application(
++        UIApplication.shared,
++        open: context.url,
++        options: options
++      )
++      RCTLinkingManager.application(
++        UIApplication.shared,
++        open: context.url,
++        options: options
++      )
++    }
++  }
++
++  public static func route(userActivity: NSUserActivity) {
++    _ = ExpoAppDelegateSubscriberManager.application(
++      UIApplication.shared,
++      continue: userActivity,
++      restorationHandler: { _ in }
++    )
++    RCTLinkingManager.application(
++      UIApplication.shared,
++      continue: userActivity,
++      restorationHandler: { _ in }
++    )
++  }
++
++  private static func openURLOptions(
++    from sceneOptions: UIScene.OpenURLOptions
++  ) -> [UIApplication.OpenURLOptionsKey: Any] {
++    var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
++    if let sourceApplication = sceneOptions.sourceApplication {
++      options[.sourceApplication] = sourceApplication
++    }
++    if let annotation = sceneOptions.annotation {
++      options[.annotation] = annotation
++    }
++    options[.openInPlace] = sceneOptions.openInPlace
++    return options
++  }
++}
++
++#endif
+diff --git a/node_modules/expo/ios/AppDelegates/ExpoReactNativeFactoryProvider.swift b/node_modules/expo/ios/AppDelegates/ExpoReactNativeFactoryProvider.swift
+new file mode 100644
+index 0000000..bd8c40e
+--- /dev/null
++++ b/node_modules/expo/ios/AppDelegates/ExpoReactNativeFactoryProvider.swift
+@@ -0,0 +1,22 @@
++// Copyright 2015-present 650 Industries. All rights reserved.
++
++import React
++
++/**
++ Conformed to by the application's `AppDelegate` so that the scene delegate can retrieve
++ the React Native factory it created during `application(_:didFinishLaunchingWithOptions:)`.
++
++ In the scene-based life cycle the window is created by the scene delegate, but the factory
++ is still owned by the app delegate. This protocol is the bridge between the two.
++ */
++public protocol ExpoReactNativeFactoryProvider: AnyObject {
++  var window: UIWindow? { get set }
++  var reactNativeFactory: RCTReactNativeFactory? { get }
++  var reactNativeFactoryModuleName: String { get }
++}
++
++public extension ExpoReactNativeFactoryProvider {
++  var reactNativeFactoryModuleName: String {
++    return "main"
++  }
++}

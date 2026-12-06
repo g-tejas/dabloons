@@ -9,6 +9,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { hledger, LedgerError } from "./ledger/build.ts";
+import { withFileLock } from "./journal-lock.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 
 export class EditError extends Error {
@@ -30,19 +31,21 @@ function serialized<T>(work: () => Promise<T>): Promise<T> {
 
 async function editJournal(ledger: Ledger, file: string, change: (lines: string[]) => string[]): Promise<void> {
   const path = join(ledger.root, file);
-  const before = readFileSync(path, "utf8");
-  const after = change(before.split("\n")).join("\n");
-  const write = (text: string) => {
-    writeFileSync(`${path}.tmp`, text);
-    renameSync(`${path}.tmp`, path);
-  };
-  write(after);
-  try {
-    await hledger(ledger.bin, ledger.journal, ["check"]);
-  } catch (error) {
-    write(before);
-    throw new EditError(error instanceof LedgerError ? error.message : String(error), 422);
-  }
+  await withFileLock(path, async () => {
+    const before = readFileSync(path, "utf8");
+    const after = change(before.split("\n")).join("\n");
+    const write = (text: string) => {
+      writeFileSync(`${path}.tmp`, text);
+      renameSync(`${path}.tmp`, path);
+    };
+    write(after);
+    try {
+      await hledger(ledger.bin, ledger.journal, ["check"]);
+    } catch (error) {
+      write(before);
+      throw new EditError(error instanceof LedgerError ? error.message : String(error), 422);
+    }
+  });
 }
 
 /**

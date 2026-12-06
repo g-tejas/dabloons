@@ -1,18 +1,18 @@
 /**
  * Yahoo Finance: daily closing prices for what no other connector prices (a
- * coin, a fund held elsewhere), appended to the ledger's price files. A plain
- * scheduled job: no credentials (Yahoo's public chart API) and no agent run.
+ * coin, a fund held elsewhere), written into the ledger as `P` lines in the
+ * month file of each day. A plain scheduled job: no credentials (Yahoo's
+ * public chart API) and no agent run.
  *
- * List what to fetch in SYMBOLS below: Yahoo's symbol, the commodity as the
- * ledger writes it, and its price file. The file must exist and be included in
- * the journal; only days after its last price are added, and never today (its
- * close is not final yet).
+ * List what to fetch in SYMBOLS below: Yahoo's symbol and the commodity as the
+ * ledger writes it. Only days after its last price are added, and never today
+ * (its close is not final yet).
  */
 import { appendPrices, type Connector, type Price } from "dabloons/connector";
 
-const SYMBOLS: { yahoo: string; commodity: string; file: string; quote?: string }[] = [
-  // { yahoo: "BTC-USD", commodity: "BTC", file: "prices-btc.journal" },
-  // { yahoo: "SGD=X", commodity: "USD", file: "prices-usd-sgd.journal", quote: "S$" },
+const SYMBOLS: { yahoo: string; commodity: string; quote?: string }[] = [
+  // { yahoo: "BTC-USD", commodity: "BTC" },
+  // { yahoo: "SGD=X", commodity: "USD", quote: "S$" },
 ];
 
 /** Days fetched each time, so a few missed runs still fill in. */
@@ -61,13 +61,13 @@ const yahoo: Connector<never, { at: string }, Record<string, string>> = {
         const rows = await daily(symbol.yahoo);
         const quote = symbol.quote ?? rows.currency ?? "USD";
         const prices: Price[] = rows.map((row) => ({ date: row.date, commodity: symbol.commodity, price: String(row.close), quote }));
-        appendPrices(ctx, symbol.file, prices);
+        await appendPrices(ctx, prices);
       } catch (error) {
         failed.push(error instanceof Error ? error.message : String(error));
       }
     }
     if (failed.length) throw new Error(failed.join("; "));
-    // Nothing for the agent: prices are written above.
+    // Nothing for the agent: the prices are written above.
     return { items: [], cursor: { at: new Date().toISOString() } };
   },
 

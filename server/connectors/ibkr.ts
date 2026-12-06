@@ -12,18 +12,15 @@
  * The agent also gets `ibkr_flex_report` for looking things up in the chat.
  *
  * Prices: with Prior Period Positions in the query (Date, Symbol, Asset Class,
- * Currency, Price, FX Rate To Base), every fetch also appends IBKR's closing
- * prices to the ledger's price files, without the agent: `P` lines for each
- * holding to prices-<symbol>.journal, and the currency's rate to the home
- * currency to prices-<currency>-*.journal (e.g. prices-usd-sgd.journal). Only
- * files that exist are written (the journal must include them), and only days
- * after the last one already there.
+ * Currency, Price, FX Rate To Base), every fetch also writes IBKR's closing
+ * prices into the ledger, without the agent: a `P` line for each holding, and
+ * one for its currency's rate to the home currency, in the month file of the
+ * day (only days after the last price already there).
  *
  * Needs a Flex Web Service token and an Activity Flex query ID (Client Portal
  * → Reporting → Flex Queries).
  */
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
 
 import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
@@ -91,21 +88,18 @@ function rows(report: string, types: Set<string>): IbkrRow[] {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Append IBKR's daily closing prices and exchange rates to the ledger's price files. */
-function writePrices(report: string, ctx: ConnectorContext): void {
+/** Write IBKR's daily closing prices and exchange rates into the ledger. */
+async function writePrices(report: string, ctx: ConnectorContext): Promise<void> {
   const home = readSettings().currency;
-  const files = readdirSync(ctx.ledger.root);
-  const prices = new Map<string, Price[]>();
-  const add = (file: string, price: Price) => prices.set(file, [...(prices.get(file) ?? []), price]);
+  const prices: Price[] = [];
   for (const row of rows(report, new Set(["PriorPeriodPosition"]))) {
     const get = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(row.xml)?.[1];
     const [symbol, currency, price, rate] = [get("symbol"), get("currency"), get("price"), get("fxRateToBase")];
     if (!symbol || !currency || !price) continue;
-    add(`prices-${symbol.toLowerCase()}.journal`, { date: row.date, commodity: symbol, price, quote: currency });
-    const fx = files.find((name) => name.startsWith(`prices-${currency.toLowerCase()}-`) && name.endsWith(".journal"));
-    if (rate && Number(rate) !== 1 && fx) add(fx, { date: row.date, commodity: currency, price: rate, quote: home });
+    prices.push({ date: row.date, commodity: symbol, price, quote: currency });
+    if (rate && Number(rate) !== 1 && currency !== home) prices.push({ date: row.date, commodity: currency, price: rate, quote: home });
   }
-  for (const [file, list] of prices) appendPrices(ctx, file, list);
+  await appendPrices(ctx, prices);
 }
 
 let lastReport = "";
@@ -138,7 +132,7 @@ const ibkr: Connector<IbkrRow, Cursor, Config> = {
     const report = await flexReport(config);
     lastReport = report;
     try {
-      writePrices(report, ctx);
+      await writePrices(report, ctx);
     } catch (error) {
       ctx.log.warn(`prices: ${error instanceof Error ? error.message : error}`);
     }

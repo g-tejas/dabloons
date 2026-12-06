@@ -47,7 +47,7 @@ import { log } from "./log.ts";
 import type { Notifier, PushMessage } from "./push.ts";
 
 /** One credential a connector needs; the app shows a field for it. */
-/** The user's settings (home currency, ...) and the ledger's price files, for connectors. */
+/** The user's settings (home currency, ...) and writing market prices into the ledger, for connectors. */
 export { readSettings } from "./settings.ts";
 export { appendPrices, type Price } from "./prices.ts";
 

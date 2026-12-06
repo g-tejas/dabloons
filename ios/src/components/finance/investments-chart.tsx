@@ -8,6 +8,7 @@ import { runOnJS } from 'react-native-reanimated';
 import { AccountName } from '@/components/account-name';
 import { AppColors } from '@/constants/theme';
 import { formatDate, formatMoney } from '@/lib/format';
+import { homeCurrency } from '@/lib/settings';
 import {
   performance,
   priceReturn,
@@ -196,7 +197,7 @@ export function InvestmentsChart({
               <View style={[styles.dot, { backgroundColor: item.color }]} />
               <AccountName account={item.account} numberOfLines={1} style={styles.chipName} />
               <Text style={styles.chipValue}>
-                {mode === 'value' ? formatMoney(value ?? 0, 'S$', 0) : formatPct(value)}
+                {mode === 'value' ? formatMoney(value ?? 0, homeCurrency(), 0) : formatPct(value)}
               </Text>
             </Pressable>
           );
@@ -268,7 +269,7 @@ export function formatPct(value: number | null | undefined) {
 }
 
 function signed(value: number) {
-  return `${value >= 0 ? '+' : '−'}${formatMoney(Math.abs(value), 'S$', 0)}`;
+  return `${value >= 0 ? '+' : '−'}${formatMoney(Math.abs(value), homeCurrency(), 0)}`;
 }
 
 function rangeLabel(range: Range) {

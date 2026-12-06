@@ -26,6 +26,7 @@ import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import type { Notifier } from "./push.ts";
 import { runQuery } from "./query.ts";
+import { readSettings, settingsPath } from "./settings.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -45,7 +46,8 @@ const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your w
 - After every change run \`hledger -f .hledger.journal check\` and fix what it reports. Never leave the journal failing.
 - Journal changes are committed and pushed automatically within a minute; do not commit or push yourself.
 - Use query_ledger for numbers (balances, spending, history) and notify to reach the user's phone, for example when they asked to be told or when something needs their attention.
-- The user reads your replies on a phone: answer briefly and plainly, with amounts in S$. Replies are rendered as markdown.
+- The user reads your replies on a phone: answer briefly and plainly, with amounts in {currency}. Replies are rendered as markdown.
+- The user's settings (home currency, which asset accounts are investments, retirement or receivables, account emojis, the salary account) are in {settings}: JSON with only what differs from the defaults. Change them there when the user asks; the app shows the change within seconds.
 - Charts: when the user asks for a chart (or one clearly answers better than words), get the numbers with query_ledger, then put the chart in the reply as a fenced \`\`\`html block; the app renders it inline (a web view, full chat width, about 340px wide). Write only a body fragment (no <html>/<head>), self-contained, with the data embedded; load at most one charting library from https://cdn.jsdelivr.net/npm/ with a pinned version (e.g. chart.js@4.4.1/dist/chart.umd.min.js, echarts@5.5.1/dist/echarts.min.js, d3@7.9.0/dist/d3.min.js), or draw SVG yourself. No other network requests. Size it to the width (responsive, maintainAspectRatio off, a container about 240-320px tall); the page reports its own height.
   Use the app's design language, defined as CSS variables on the page: background var(--bg) #1B1A18 (already set; keep chart backgrounds transparent), text var(--text) #F5F1EA, secondary var(--text-2) #B1AAA0, muted var(--text-3) #787168, grid and borders var(--border) #38342F, main series var(--accent) #E6E0D6, good var(--positive) #8FB69B, warning var(--warning) #D2A56E, bad var(--danger) #FF827A, and for several series, in order: var(--c1) #E6E0D6, var(--c2) #D2A56E, var(--c3) #8FB69B, var(--c4) #B7A2C8, var(--c5) #E58A7A, var(--c6) #7FA6C4. Font var(--font) (the system font), 11-13px for axes and labels. Libraries that take colours in JavaScript need the hex values (or read them with getComputedStyle). Keep it calm: thin lines, subtle grid, no 3D, shadows or gradients beyond a faint area fill, money as S$ with thousands separators, exact account names (expenses:food) as labels. One chart per block; a one-line takeaway in text above it.`;
 
@@ -124,7 +126,7 @@ export class Agent {
       name: "query_ledger",
       description:
         "Run one read-only SQLite query on the ledger database (built from the journals within seconds of any change). " +
-        "Tables: transactions, transaction_postings, postings, balances_daily, accounts, holdings, prices, meta; amounts in S$. " +
+        "Tables: transactions, transaction_postings, postings, balances_daily, accounts, holdings, prices, meta; amounts in the home currency (meta currency). " +
         "SELECT sql FROM sqlite_master shows the schema with comments.",
       parameters: obj({ sql: str(), limit: opt(num()) }),
       execute: async (args) => {
@@ -147,7 +149,7 @@ export class Agent {
       name: "ledger",
       tools: [queryLedger, notify],
       sections: [
-        section("preamble", () => PREAMBLE, { tag: false }),
+        section("preamble", () => PREAMBLE.replace("{currency}", readSettings().currency).replace("{settings}", settingsPath() || "(no settings file configured)"), { tag: false }),
         section("cwd", (input) => input.env?.cwd),
         section("ledger-instructions", instructions),
       ],

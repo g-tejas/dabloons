@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AccountName } from '@/components/account-name';
 import { AppColors } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
+import { homeCurrency } from '@/lib/settings';
 
 const SIZE = 176;
 const STROKE = 22;
@@ -71,7 +72,7 @@ export function SpendingDonut({
         </Canvas>
         <View pointerEvents="none" style={styles.center}>
           <Text adjustsFontSizeToFit numberOfLines={1} style={styles.centerValue}>
-            {formatMoney(total, 'S$', 0)}
+            {formatMoney(total, homeCurrency(), 0)}
           </Text>
           <Text style={styles.centerCaption}>{caption}</Text>
         </View>
@@ -94,7 +95,7 @@ export function SpendingDonut({
                 <AccountName account={slice.label} numberOfLines={1} style={styles.legendLabel} />
               )}
               <Text style={styles.legendShare}>{Math.round((slice.amount / sum) * 100)}%</Text>
-              <Text style={styles.legendAmount}>{formatMoney(slice.amount, 'S$', 0)}</Text>
+              <Text style={styles.legendAmount}>{formatMoney(slice.amount, homeCurrency(), 0)}</Text>
             </View>
           );
         })}

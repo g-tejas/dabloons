@@ -14,6 +14,7 @@ import { AppColors } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
 import type { LedgerPoint } from '@/lib/ledger';
 import { useDabloons } from '@/state/dabloons';
+import { homeCurrency } from '@/lib/settings';
 
 /**
  * Home: spending first. The last 30 days against the 30 before, day by day,
@@ -91,7 +92,7 @@ export default function HomeScreen() {
                   style={({ pressed }) => [styles.card, styles.half, pressed && styles.pressed]}>
                   <Text style={styles.cardLabel}>Net worth</Text>
                   <Text adjustsFontSizeToFit numberOfLines={1} style={styles.cardValue}>
-                    {formatMoney(totals.netWorth, 'S$', 0)}
+                    {formatMoney(totals.netWorth, homeCurrency(), 0)}
                   </Text>
                   <Change good={netWorth.change >= 0} text={`${signed(netWorth.change)} · 30d`} />
                   <Sparkline points={netWorth.points} />
@@ -173,7 +174,7 @@ function SpendingHero({
             <View key={i} style={styles.legendDashPart} />
           ))}
         </View>
-        <Text style={styles.legendText}>Daily average, previous 30 days ({formatMoney(home.previousTotal / 30, 'S$', 0)})</Text>
+        <Text style={styles.legendText}>Daily average, previous 30 days ({formatMoney(home.previousTotal / 30, homeCurrency(), 0)})</Text>
       </View>
     </View>
   );
@@ -261,7 +262,7 @@ function Change({ good, text }: { good: boolean; text: string }) {
 }
 
 function signed(value: number) {
-  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatMoney(Math.abs(value), 'S$', 0)}`;
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatMoney(Math.abs(value), homeCurrency(), 0)}`;
 }
 
 function shortDate(date: string) {

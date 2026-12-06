@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AccountName } from '@/components/account-name';
 import { formatMoney, formatQuantity } from '@/lib/format';
 import type { Transaction } from '@/lib/types';
+import { homeCurrency } from '@/lib/settings';
 
 /**
  * Everything about one transaction: payee and note, amount, status, tags,
@@ -40,7 +41,7 @@ export function TransactionDetail({
       </Text>
     ) : null}
 
-    <Text style={[styles.entryAmount, { color: ink }]}>{formatMoney(amount, 'S$')}</Text>
+    <Text style={[styles.entryAmount, { color: ink }]}>{formatMoney(amount, homeCurrency())}</Text>
 
     {status || tags.length ? (
       <View style={styles.entryPills}>
@@ -65,8 +66,8 @@ export function TransactionDetail({
       {transaction.postings.map((posting, index) => {
         const written = posting.amountText || formatQuantity(posting.quantity, posting.commodity, true);
         const converted =
-          posting.commodity && posting.commodity !== 'S$' && typeof posting.value === 'number'
-            ? `≈ ${formatMoney(posting.value, 'S$')}`
+          posting.commodity && posting.commodity !== homeCurrency() && typeof posting.value === 'number'
+            ? `≈ ${formatMoney(posting.value, homeCurrency())}`
             : null;
         const note = posting.comment?.trim();
         return (

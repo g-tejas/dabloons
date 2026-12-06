@@ -20,7 +20,7 @@ This is the source of truth for agents working in this repository. Start here, i
 ## Design direction
 
 - Overall reference: the speed, clarity, and financial hierarchy of Robinhood, interpreted through Apple-native UI rather than copied literally.
-- Account names render through `<AccountName>` (`ios/src/components/account-name.tsx`) everywhere: the exact ledger name with the parent dimmed, and an emoji for the common accounts listed there (exact match; others get none). `<AccountRoute>` shows a transaction's `from → to`.
+- Account names render through `<AccountName>` (`ios/src/components/account-name.tsx`) everywhere: the exact ledger name with the parent dimmed, and the account's emoji from the user's settings (exact match; others get none). `<AccountRoute>` shows a transaction's `from → to`.
 - Home should be restrained and information-first: no redundant `dabloons` masthead, no decorative background orbs, and no “Your ledger at a glance” copy. It leads with spending: the last 30 days vs the 30 before as daily bars, a category donut, then net worth, savings rate and the biggest expenses. Its queries are hardcoded in `loadHomeStats` (`ios/src/lib/ledger-db.ts`).
 - Charts should feel direct and support scrubbing when the displayed data warrants it.
 - “Move between accounts” uses account pickers in the transfer/swap positions, a large amount treatment, native haptics, and a clear review step.
@@ -43,6 +43,7 @@ This is the source of truth for agents working in this repository. Start here, i
 - `ios/src/state/dabloons.tsx`: client state; driven by the protocol connection (new snapshot → download, pending → the review queue, connectors) and confirms.
 - `ios/src/lib/protocol.ts`: the dabloons protocol client (WebSocket, reconnect, the confirm outbox). The server side and the message list: `server/src/protocol.ts`.
 - `ios/src/lib/server.ts`, `ios/src/components/server-setup.tsx`, `ios/src/app/settings.tsx`, `ios/src/app/pair.tsx`: paired servers (tokens in the Keychain), pairing by QR code or by hand, the `dabloons://pair` link, Settings.
+- `ios/src/lib/settings.ts`, `ios/src/app/preferences.tsx`, `server/src/settings.ts`: the user's settings (home currency, account groups, salary account, emojis) in `--cfg` (`~/.dabloons/settings.json`). The server builds the ledger with them and puts them in meta `settings`; the app reads them from there (`useSettings`, `homeCurrency()`) and edits them in Settings → Preferences (`PUT /v1/settings`). Never hardcode a currency, account name or group in the app.
 - `ios/src/lib/api.ts`: HTTP to the active server (token header; a 401 means unpaired).
 - `ios/src/lib/notifications.ts`: the APNs token (sent in the protocol's hello) and notification-tap routing.
 - `server/connectors/`: the connectors that come with dabloons, copied into the user's connectors directory (`~/.dabloons/connectors/`) on first start; the server loads and hot-reloads only that directory (`server/src/connectors.ts`), where the agent writes new ones too. `server/connectors/README.md` is the guide. Credentials are declared there, set in the app (`ios/src/app/connector.tsx`), stored by `server/src/credentials.ts`.

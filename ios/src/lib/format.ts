@@ -1,4 +1,5 @@
 import type { Transaction } from '@/lib/types';
+import { homeCurrency } from '@/lib/settings';
 
 export function formatDate(value: string, includeYear = true) {
   const date = new Date(`${value.slice(0, 10)}T12:00:00`);
@@ -51,13 +52,16 @@ export function normalizedAmount(value: string) {
   return amount.toFixed(2);
 }
 
-// Currencies written as a prefix symbol. The ledger's home currency is S$.
-const PREFIX_SYMBOLS: Record<string, string> = { USD: '$', 'S$': 'S$', SGD: 'S$' };
+// Currencies written as a prefix symbol: these, and any short symbol (S$, €, £, A$).
+const PREFIX_SYMBOLS: Record<string, string> = { USD: '$', SGD: 'S$' };
+const prefixSymbol = (commodity: string) =>
+  PREFIX_SYMBOLS[commodity] ?? (commodity.length <= 3 && /[^A-Za-z0-9]/.test(commodity) ? commodity : undefined);
 
-export function formatMoney(value: number, commodity = 'S$', maximumFractionDigits = 2) {
+/** `value` in `commodity`, by default the home currency (settings). */
+export function formatMoney(value: number, commodity = homeCurrency(), maximumFractionDigits = 2) {
   if (!Number.isFinite(value)) return `0.00 ${commodity}`;
   const minimumFractionDigits = Math.min(2, maximumFractionDigits);
-  const symbol = PREFIX_SYMBOLS[commodity];
+  const symbol = prefixSymbol(commodity);
   if (symbol) {
     const sign = value < 0 ? '-' : '';
     return `${sign}${symbol}${new Intl.NumberFormat(undefined, {
@@ -80,8 +84,8 @@ export function formatMoney(value: number, commodity = 'S$', maximumFractionDigi
   }).format(value)} ${commodity}`;
 }
 
-export function formatCompactMoney(value: number, commodity = 'S$') {
-  const symbol = PREFIX_SYMBOLS[commodity];
+export function formatCompactMoney(value: number, commodity = homeCurrency()) {
+  const symbol = prefixSymbol(commodity);
   if (!Number.isFinite(value)) return symbol ? `${symbol}0` : `0 ${commodity}`;
   if (symbol) {
     const absolute = Math.abs(value);

@@ -48,6 +48,7 @@ import { formatMoney, today } from '@/lib/format';
 import type { DayStats } from '@/lib/ledger-db';
 import type { Transaction } from '@/lib/types';
 import { useDabloons } from '@/state/dabloons';
+import { homeCurrency } from '@/lib/settings';
 
 type Level = 'time' | 'year' | 'month' | 'day' | 'entry';
 type Focus = { year: number; month: string; date: string; entryId: string | null };
@@ -983,7 +984,7 @@ function buildLedgerIndex(transactions: Transaction[], stats: DayStats) {
 
 /** The transaction's headline amount in S$: spend, else income, else what moved. */
 function transactionValue(transaction: Transaction) {
-  return { amount: transaction.amount, commodity: 'S$' };
+  return { amount: transaction.amount, commodity: homeCurrency() };
 }
 
 /**

@@ -33,6 +33,7 @@ import { PROTOCOL, ProtocolHub } from "./protocol.ts";
 import { Notifier } from "./push.ts";
 import { runQuery } from "./query.ts";
 import { commentOnTransaction } from "./review.ts";
+import { SettingsError, settingsDoc, settingsPath, useSettings, writeSettings } from "./settings.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -52,6 +53,8 @@ export type ServeOptions = {
   journal: string;
   /** The agent's instructions (instructions.ts); created from agent.example.md if missing. */
   agentMd: string;
+  /** The user's settings (settings.ts); only what differs from the defaults. */
+  cfg: string;
   dataDir: string;
   /** Kept apart from what the agent can read; see credentials.ts. */
   credentialsDir: string;
@@ -71,6 +74,7 @@ export async function serve(options: ServeOptions): Promise<void> {
   const credentials = new CredentialStore(options.credentialsDir);
   const ledger = new Ledger(options.journal, { hledger: options.hledger, publish: options.publish });
   dropPrivileges();
+  useSettings(options.cfg);
   if (useInstructions(options.agentMd)) log.info(`Started the agent's instructions at ${options.agentMd} from agent.example.md`);
 
   const agent = await Agent.open({ dataDir, ledger, notifier, credentials });
@@ -206,6 +210,20 @@ export async function serve(options: ServeOptions): Promise<void> {
       return writeInstructions(text(request.body?.text, "text", 200_000), text(request.body?.version, "version", 100));
     } catch (error) {
       if (error instanceof InstructionsConflict) throw new HttpError(409, error.message);
+      throw error;
+    }
+  });
+
+  // The user's settings (--cfg): read, and save if unchanged since read.
+  app.get("/v1/settings", async () => settingsDoc());
+  app.put<{ Body: { settings?: unknown; version?: string } }>("/v1/settings", async (request) => {
+    try {
+      const saved = writeSettings(request.body?.settings, text(request.body?.version, "version", 100));
+      log.info(`settings updated (${settingsPath()})`);
+      await ledger.current();
+      return saved;
+    } catch (error) {
+      if (error instanceof SettingsError) throw new HttpError(error.status, error.message);
       throw error;
     }
   });

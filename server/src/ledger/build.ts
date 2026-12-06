@@ -3,7 +3,7 @@
  *
  * `build()` runs `hledger check` and the report commands (in parallel) on the
  * journal and returns the SQLite database as bytes: transactions, postings,
- * daily balances, accounts, holdings and prices, all valued in S$. The iOS app
+ * daily balances, accounts, holdings and prices, all valued in the home currency (settings). The iOS app
  * downloads these bytes and Grafana reads the same database from disk, so both
  * show the same numbers. `SQLITE_SCHEMA` documents each table.
  *
@@ -17,9 +17,13 @@ import { dirname, relative, isAbsolute, basename } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { log } from "../log.ts";
+import { accountGroup as groupOf, DEFAULTS, type Settings } from "../settings.ts";
 
 export const SCHEMA_VERSION = "3";
-const SGD = "S$";
+/** The settings this build uses (set at the start of build(); builds never overlap). */
+let settings: Settings = DEFAULTS;
+/** The home currency: every value is in it. */
+let home = DEFAULTS.currency;
 export class LedgerError extends Error {}
 
 // --- hledger JSON ------------------------------------------------------------
@@ -131,7 +135,7 @@ function parseCsv(text: string): Record<string, string>[] {
 
 function formatOriginal(amounts: Amount[]): string | null {
   const parts = amounts
-    .filter((a) => a.acommodity !== SGD)
+    .filter((a) => a.acommodity !== home)
     .map((a) => {
       const num = decFormat(decimalOf(a));
       return a.astyle.ascommodityside === "L" ? `${a.acommodity} ${num}` : `${num} ${a.acommodity}`;
@@ -231,7 +235,7 @@ function exportLedger(valuedJson: string, rawJson: string, root: string) {
       const amounts = p.pamount;
       const account = p.paccount;
       const rawAmounts = rt.tpostings[i].pamount;
-      const valued = amounts.every((a) => a.acommodity === SGD);
+      const valued = amounts.every((a) => a.acommodity === home);
       const amount = valued ? amounts.reduce<Dec>((sum, a) => decAdd(sum, decimalOf(a)), { m: 0n, p: 0 }) : null;
       const single = rawAmounts.length === 1 ? rawAmounts[0] : null;
       const assertion = p.pbalanceassertion;
@@ -271,14 +275,14 @@ function exportLedger(valuedJson: string, rawJson: string, root: string) {
     if (!s && dated.has(n)) warnings.add(`travel tag '${value}' has no dates but another '${n}' tag does`);
   }
   for (const message of [...warnings].sort()) log.warn(message);
-  if (skipped) log.warn(`skipped ${skipped} postings that could not be valued in ${SGD}`);
+  if (skipped) log.warn(`skipped ${skipped} postings that could not be valued in ${home}`);
   return { postings, transactions, txnPostings };
 }
 
 function exportBalances(text: string): Row[] {
   const rows: Row[] = [];
   for (const row of parseCsv(text)) {
-    if (row.commodity !== SGD && row.commodity !== "") {
+    if (row.commodity !== home && row.commodity !== "") {
       log.warn(`skipping ${row.account} ${row.commodity} balance`);
       continue;
     }
@@ -287,19 +291,15 @@ function exportBalances(text: string): Row[] {
   return rows;
 }
 
-export function accountGroup(account: string): string {
-  if (account.startsWith("liabilities")) return "Liabilities";
-  if (/^assets:(cpf|uob:srs)/.test(account)) return "Retirement";
-  if (/^assets:(ibkr|endowus|ledger)/.test(account)) return "Investments";
-  if (account.startsWith("assets:receivables")) return "Receivables";
-  return "Cash & bank";
+function accountGroup(account: string): string {
+  return groupOf(account, settings);
 }
 
 function exportAccounts(valuedCsv: string, nativeCsv: string, declaredText: string) {
   const declared = declaredText.split(/\s+/).filter(Boolean);
   const balance = new Map<string, number>();
   for (const row of parseCsv(valuedCsv)) {
-    if (row.commodity === SGD || row.commodity === "") {
+    if (row.commodity === home || row.commodity === "") {
       balance.set(row.account, (balance.get(row.account) ?? 0) + Number(row.value || 0));
     }
   }
@@ -348,7 +348,7 @@ CREATE TABLE transactions (
     seq INTEGER NOT NULL
 );
 CREATE INDEX transactions_date_idx ON transactions (date);
--- Every posting as written. value is the S$ amount (cost, else market value
+-- Every posting as written. value is the home-currency amount (cost, else market value
 -- on the date), NULL when it cannot be valued; amount_text is the original.
 CREATE TABLE transaction_postings (
     txn_id TEXT NOT NULL, idx INTEGER NOT NULL, account TEXT NOT NULL, acct1 TEXT NOT NULL,
@@ -357,7 +357,7 @@ CREATE TABLE transaction_postings (
     PRIMARY KEY (txn_id, idx)
 );
 CREATE INDEX transaction_postings_account_idx ON transaction_postings (account);
--- Dashboard postings: S$ only, without zero amounts. txn_id is hledger's
+-- Dashboard postings: home currency only, without zero amounts. txn_id is hledger's
 -- transaction number (transactions.seq, journal order); txn_ref is the
 -- transaction's id above.
 CREATE TABLE postings (
@@ -369,14 +369,14 @@ CREATE TABLE postings (
 );
 CREATE INDEX postings_date_idx ON postings (date);
 CREATE INDEX postings_acct2_idx ON postings (acct2);
--- End-of-day historical balance of each asset and liability account, in S$
+-- End-of-day historical balance of each asset and liability account, in the home currency
 -- at that day's prices. grp is the dashboard group (Cash & bank, ...).
 CREATE TABLE balances_daily (
     date TEXT NOT NULL, account TEXT NOT NULL, grp TEXT NOT NULL, amount REAL NOT NULL
 );
 CREATE INDEX balances_daily_date_idx ON balances_daily (date);
 CREATE INDEX balances_daily_account_idx ON balances_daily (account, date);
--- Every account with its balance today in S$ (grp only for assets and
+-- Every account with its balance today in the home currency (grp only for assets and
 -- liabilities), and today's native holdings per commodity.
 CREATE TABLE accounts (
     account TEXT PRIMARY KEY, acct1 TEXT NOT NULL, acct2 TEXT NOT NULL, leaf TEXT NOT NULL,
@@ -406,15 +406,17 @@ function localDate(offsetDays = 0): string {
 }
 
 /** The whole read model of `journal` as SQLite bytes; `version` goes in meta. */
-export async function build(journal: string, version: string, bin = "hledger"): Promise<Uint8Array> {
+export async function build(journal: string, version: string, bin = "hledger", using: Settings = DEFAULTS): Promise<Uint8Array> {
+  settings = using;
+  home = using.currency;
   const tomorrow = localDate(1);
   const run = (args: string[]) => hledger(bin, journal, args);
   const [, valued, rawJson, balancesCsv, accountsValued, accountsNative, declared, pricesText] = await Promise.all([
     run(["check"]),
-    run(["print", "-B", `--value=then,${SGD}`, "--infer-market-prices", "-O", "json"]),
+    run(["print", "-B", `--value=then,${home}`, "--infer-market-prices", "-O", "json"]),
     run(["print", "-O", "json"]),
-    run(["bal", "assets", "liabilities", "-D", "--historical", `--value=end,${SGD}`, "--infer-market-prices", "-O", "csv", "--layout=tidy"]),
-    run(["bal", "-e", tomorrow, `--value=end,${SGD}`, "--infer-market-prices", "-O", "csv", "--layout=tidy", "--empty"]),
+    run(["bal", "assets", "liabilities", "-D", "--historical", `--value=end,${home}`, "--infer-market-prices", "-O", "csv", "--layout=tidy"]),
+    run(["bal", "-e", tomorrow, `--value=end,${home}`, "--infer-market-prices", "-O", "csv", "--layout=tidy", "--empty"]),
     run(["bal", "-e", tomorrow, "-O", "csv", "--layout=tidy"]),
     run(["accounts"]),
     run(["prices", "--infer-market-prices"]),
@@ -427,7 +429,8 @@ export async function build(journal: string, version: string, bin = "hledger"): 
     ["version", version],
     ["loaded_at", new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00")],
     ["schema_version", SCHEMA_VERSION],
-    ["currency", SGD],
+    ["currency", home],
+    ["settings", JSON.stringify(using)],
   ];
   const db = new DatabaseSync(":memory:");
   try {

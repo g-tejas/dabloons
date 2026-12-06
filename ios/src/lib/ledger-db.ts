@@ -14,6 +14,7 @@ import { deserializeDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { apiUrl, ApiError, authHeaders, unpaired } from '@/lib/api';
 import { serverKey } from '@/lib/server';
 import type { LedgerMeta, Posting, Transaction } from '@/lib/types';
+import { applySettings } from '@/lib/settings';
 
 export type { SQLiteDatabase };
 
@@ -41,6 +42,7 @@ async function openBytes(bytes: Uint8Array): Promise<Ledger> {
   const rows = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM meta');
   const meta = Object.fromEntries(rows.map((row) => [row.key, row.value])) as LedgerMeta;
   if (!meta.version) throw new Error('The downloaded ledger has no version');
+  applySettings(meta);
   return { db, meta };
 }
 

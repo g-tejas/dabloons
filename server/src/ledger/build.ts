@@ -386,14 +386,15 @@ CREATE TABLE holdings (account TEXT NOT NULL, commodity TEXT NOT NULL, quantity 
 -- Market prices: one unit of commodity costs price units of quote.
 CREATE TABLE prices (date TEXT NOT NULL, commodity TEXT NOT NULL, quote TEXT NOT NULL, price REAL NOT NULL);
 CREATE INDEX prices_idx ON prices (commodity, date);
--- Subscriptions: one row per periodic rule tagged subscription:<id> (subscriptions.journal).
+-- Active subscriptions: one row per periodic rule tagged subscription:<id> (subscriptions.journal;
+-- an ended subscription has no rule, only its tagged charges).
 -- period is the rule as written (monthly from 2026-05-12 [to ...]); account, amount_text,
 -- commodity and quantity its expected charge; start its first expected date, end its
 -- \`to\` date (the charge that never came) or NULL. charges counts the real transactions
 -- tagged with the id, last_value and total_value their home-currency cost on the rule's
 -- account; monthly_value is the cost per month (last charge, else the expected amount
 -- when it is in the home currency). next_due is the next expected charge; status is
--- live, missed (next_due over a week ago) or ended.
+-- live, or missed (next_due over a week ago); ended only for a rule whose \`to\` date passed.
 CREATE TABLE subscriptions (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, period TEXT NOT NULL, account TEXT NOT NULL,
     amount_text TEXT, commodity TEXT, quantity REAL,

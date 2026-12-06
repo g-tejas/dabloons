@@ -13,13 +13,13 @@
  *     → key / filter             drop repeats and items that need no agent
  *     → queue (on disk)          the cursor moves on; the items wait their turn
  *     → agent run                one durable pi-durable task per batch, with
- *                                instructions + context + notes + the items
+ *                                instructions + context + the items
  *     → afterRun                 the queue drops the batch; on failure it is
  *                                retried (3 attempts), then dropped with a push
  *
- * State lives in <data>/connectors/<name>/: state.json (cursor, queue, the run
- * in flight, recent keys) and notes.md (the agent's memory between runs, when
- * the connector asks for it). A run in flight survives a restart.
+ * State lives in <data>/connectors/<name>/state.json (cursor, queue, the run in
+ * flight, recent keys). A run in flight survives a restart. What the agent
+ * needs to remember between runs it keeps in its instructions file (agent.md).
  *
  * Connectors also extend the agent (`agent`): tools and a prompt section in
  * every conversation, the chat included, or a whole pi-durable extension.
@@ -56,8 +56,6 @@ export type CredentialSpec = {
 export type ConnectorContext = {
   /** <data>/connectors/<name>: the connector's own files. */
   dir: string;
-  /** The agent's notes file for this connector (<dir>/notes.md). */
-  notesPath: string;
   ledger: Ledger;
   notify: (message: PushMessage) => Promise<number>;
   log: { info: (message: string) => void; warn: (message: string) => void };
@@ -105,8 +103,6 @@ export interface Connector<Item = unknown, Cursor = unknown, Config = Credential
   render(item: Item, ctx: ConnectorContext): string;
   /** Extra context for a task, after the instructions (current positions, ...). */
   context?(config: Config, items: Item[], ctx: ConnectorContext): Promise<string>;
-  /** Give the agent a notes file it keeps between runs (shown in every task). */
-  readonly notes?: boolean;
   /** Items per agent run (default 30). */
   readonly batch?: number;
 
@@ -161,7 +157,6 @@ function context(name: string, host: Host): ConnectorContext {
   const prefix = `${name}: `;
   return {
     dir,
-    notesPath: join(dir, "notes.md"),
     ledger: host.ledger,
     notify: (message) => host.notifier.send(message),
     log: { info: (m) => log.info(prefix + m), warn: (m) => log.warn(prefix + m) },
@@ -330,23 +325,11 @@ class Runner<Item, Cursor, Config> {
   }
 }
 
-/** The agent's task for a batch: instructions, context, notes, then the items. */
+/** The agent's task for a batch: instructions, context, then the items. */
 async function task<Item, Cursor, Config>(connector: Connector<Item, Cursor, Config>, config: Config, items: Item[], ctx: ConnectorContext): Promise<string> {
   const parts = [connector.instructions(ctx)];
   const extra = await connector.context?.(config, items, ctx);
   if (extra?.trim()) parts.push(extra.trim());
-  if (connector.notes) {
-    let notes = "";
-    try {
-      notes = readFileSync(ctx.notesPath, "utf8").trim();
-    } catch {
-      // first run
-    }
-    parts.push(
-      `Your notes for ${connector.label} (${ctx.notesPath}) are your memory between runs: keep them short and current, and remove what is done.\n` +
-        `<notes path="${ctx.notesPath}">\n${notes || "(empty: this is the first run)"}\n</notes>`,
-    );
-  }
   parts.push(`${items.length} new item(s) from ${connector.label}, oldest first:\n\n${items.map((item) => connector.render(item, ctx)).join("\n\n")}`);
   return parts.join("\n\n");
 }

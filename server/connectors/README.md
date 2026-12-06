@@ -8,7 +8,7 @@ pending (`!`) transactions. The file name is the connector's name
 The server loads every file at startup and again as soon as one is saved, so a
 new or changed connector runs at once. It appears in the app under Settings →
 Connectors with a field for each credential it declares; it runs once every
-required credential is set. `fastmail.ts` (push + polling, a notes file) and
+required credential is set. `fastmail.ts` (push + polling) and
 `ibkr.ts` (a daily report, agent tools) are complete examples.
 
 ## The shape
@@ -65,12 +65,11 @@ export default example;
 | `instructions(ctx)` | The head of every agent task: what to do with the items. |
 | `render(item, ctx)` | One item as the agent reads it. Keep it compact; raw source data is fine. |
 | `context(config, items, ctx)` | Extra text for a task (current balances, ...). |
-| `notes` | `true`: the agent keeps a notes file between runs, shown in every task. |
 | `batch` | Items per agent run (default 30). |
 | `beforeRun`, `afterRun` | Hooks around each run. |
 | `agent(config)` | `{ tools?, prompt?, extension? }`: tools and a prompt line for every conversation, the chat included (e.g. "look up X in the source"), or a whole pi-durable extension. |
 
-`ctx` has `dir` (the connector's own data directory), `notesPath`, `ledger`,
+`ctx` has `dir` (the connector's own data directory), `ledger`,
 `notify(message)`, `log.info/warn`, and `lastSync`.
 
 ## Rules

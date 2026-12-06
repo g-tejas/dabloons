@@ -24,8 +24,10 @@ sections at the end:
 
 - Dates `YYYY-MM-DD`. Amounts in S$ as `S$1,234.56` unless the transaction is
   plainly in another currency.
-- Account names lowercase with colons: `expenses:food:groceries`. The top level
-  is `assets`, `liabilities`, `equity`, `revenues`, `expenses`.
+- Account names are lowercase letters and digits, with colons between levels:
+  `expenses:food:groceries`. No hyphens, spaces or other characters
+  (`receivables:brotherinlaw`, not `receivables:brother-in-law`). The top
+  level is `assets`, `liabilities`, `equity`, `revenues`, `expenses`.
 - Descriptions are `Payee | note`, e.g. `NTUC FairPrice | Groceries`.
 - The last posting's amount may be left out for hledger to infer.
 - If a transaction fits no existing account, ask the user, suggesting a new

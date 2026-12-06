@@ -14,7 +14,10 @@
  *   connectors [{name, label, description, enabled, ok, lastSync, error, queued, running,
  *               credentials: [{key, label, secret, optional, help, set, value?}]}]
  *            the AI agent's settings first (name "agent"), then every connector
- *   ack      {}                                     answer to a request
+ *   alerts   [{id, title, message, since}]          problems that last until fixed (id "ledger": the
+ *                                                   journal does not build); the whole list, on
+ *                                                   connect and on every change ([] when all clear)
+ *   ack     {}                                     answer to a request
  *   error    {code, message}                        not_found, conflict, invalid, unavailable, unknown_type
  * App → server
  *   hello    {app, version, push?: {token, environment}}   the APNs token for this device
@@ -31,6 +34,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 
 import { AGENT_SETTINGS, type Agent } from "./agent.ts";
+import type { Alerts } from "./alerts.ts";
 import { ConnectorError, type ConnectorHost, type ConnectorStatus } from "./connectors.ts";
 import type { CredentialStore } from "./credentials.ts";
 import type { Device, DeviceRegistry } from "./devices.ts";
@@ -53,15 +57,26 @@ export class ProtocolHub {
   readonly #connectors: ConnectorHost;
   readonly #agent: Agent;
   readonly #credentials: CredentialStore;
+  readonly #alerts: Alerts;
   readonly name: string;
 
-  constructor(options: { ledger: Ledger; devices: DeviceRegistry; connectors: ConnectorHost; agent: Agent; credentials: CredentialStore; name?: string }) {
+  constructor(options: {
+    ledger: Ledger;
+    devices: DeviceRegistry;
+    connectors: ConnectorHost;
+    agent: Agent;
+    credentials: CredentialStore;
+    alerts: Alerts;
+    name?: string;
+  }) {
     this.#ledger = options.ledger;
     this.#devices = options.devices;
     this.#connectors = options.connectors;
     this.#agent = options.agent;
     this.#credentials = options.credentials;
+    this.#alerts = options.alerts;
     this.name = options.name || hostname();
+    this.#alerts.onChange((alerts) => this.broadcast("alerts", alerts));
     this.#ledger.onChange((_previous, next) => {
       this.broadcast("snapshot", next.summary());
       this.broadcast("pending", this.#pending(next));
@@ -95,6 +110,7 @@ export class ProtocolHub {
     });
     if (snapshot) this.#send(socket, "pending", this.#pending(snapshot));
     this.#send(socket, "connectors", this.#connectorList());
+    this.#send(socket, "alerts", this.#alerts.list());
   }
 
   /** The agent's settings (as a connector-shaped entry, so the app shows them the same way), then every connector. */

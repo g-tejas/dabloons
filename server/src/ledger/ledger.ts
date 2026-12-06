@@ -71,11 +71,13 @@ export class Ledger {
   readonly publish: string | undefined;
   error: string | null = null;
   #files: string[] = [];
+  #journalFiles: string[] = [];
   #stamp: Stamp | null = null;
   #version = "";
   #snapshot: Snapshot | null = null;
   #running: Promise<Snapshot | null> | null = null;
   #listeners = new Set<(previous: Snapshot | null, next: Snapshot) => void>();
+  #errorListeners = new Set<(error: string | null) => void>();
 
   constructor(journal: string, options: { hledger?: string; publish?: string } = {}) {
     this.journal = journal;
@@ -99,12 +101,32 @@ export class Ledger {
     this.#listeners.add(listener);
   }
 
+  /** Called when the journal stops building (with why) and when it builds again (null). */
+  onError(listener: (error: string | null) => void): void {
+    this.#errorListeners.add(listener);
+  }
+
+  #setError(error: string | null): void {
+    if (this.error === error) return;
+    this.error = error;
+    for (const listener of this.#errorListeners) {
+      try {
+        listener(error);
+      } catch (cause) {
+        log.warn(`ledger error listener failed: ${cause}`);
+      }
+    }
+  }
+
   async #listFiles(): Promise<string[]> {
     try {
-      return (await hledger(this.bin, this.journal, ["files"])).split("\n").filter((line) => line.trim());
+      this.#journalFiles = (await hledger(this.bin, this.journal, ["files"])).split("\n").filter((line) => line.trim());
     } catch {
-      return [this.journal];
+      // A journal that does not parse lists no files: keep watching the ones it
+      // had, so a fix in any of them is noticed.
+      if (!this.#journalFiles.includes(this.journal)) this.#journalFiles.push(this.journal);
     }
+    return this.#journalFiles;
   }
 
   #statStamp(files: string[]): Stamp {
@@ -167,14 +189,14 @@ export class Ledger {
     } catch (error) {
       if (!(error instanceof LedgerError)) throw error;
       if (this.error !== error.message) log.warn(`ledger ${version} does not build; keeping the previous one: ${error.message}`);
-      this.error = error.message;
+      this.#setError(error.message);
       this.#version = version;
       return this.#snapshot;
     }
     const previous = this.#snapshot;
     this.#version = version;
     this.#snapshot = snapshot;
-    this.error = null;
+    this.#setError(null);
     log.info(
       `built ledger ${version} in ${((performance.now() - started) / 1000).toFixed(1)}s ` +
         `(${snapshot.data.length >> 10} KiB, ${snapshot.pending.size} pending)`,

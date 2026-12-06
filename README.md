@@ -47,7 +47,9 @@ thing that writes them. It does five things:
    writes the connector itself** (it loads at once and shows up in the app for
    its credentials).
 5. **Sends push notifications** (with an APNs key): "Ready for review" when
-   pending transactions appear, and whatever the agent sends with its notify tool.
+   pending transactions appear, an alert when something breaks (the journal
+   stops building: hledger's error, which the app also shows on Home until it
+   is fixed), and whatever the agent sends with its notify tool.
 
 The server never touches git; committing the journals is up to your ledger repo
 (a timer that commits `*.journal` works well).

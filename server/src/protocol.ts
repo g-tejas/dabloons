@@ -168,7 +168,14 @@ export class ProtocolHub {
         }
         case "confirm": {
           if (typeof data.id !== "string" || typeof data.revision !== "string") throw new EditError("confirm needs id and revision", 422);
-          await approveTransaction(this.#ledger, data.id, data.revision);
+          const { id, revision } = data;
+          try {
+            const approved = await approveTransaction(this.#ledger, id, revision);
+            log.info(`${device.name} (${device.id}) confirmed ${approved.header} (${approved.file}:${approved.line})`);
+          } catch (error) {
+            log.warn(`${device.name} (${device.id}) could not confirm ${id}: ${error instanceof Error ? error.message : String(error)}`);
+            throw error;
+          }
           reply("ack");
           return;
         }

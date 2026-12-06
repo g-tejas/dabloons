@@ -58,6 +58,10 @@ export type LedgerMeta = {
   /** Hash of the journal files the database was built from. */
   version: string;
   loaded_at: string;
+  /** The home currency every value is in. */
+  currency?: string;
+  /** The settings the ledger was built with (JSON; lib/settings.ts). */
+  settings?: string;
 };
 
 export type Health = {

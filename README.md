@@ -165,6 +165,7 @@ Everything of yours that is not the ledger lives in one home directory, like
 
 ```
 ~/.dabloons/
+├─ settings.json  currency, account groups, emojis       --cfg, DABLOONS_CFG
 ├─ agent.md       the agent's instructions and memory   --agent-md, DABLOONS_AGENT_MD
 ├─ connectors/    every connector, one .ts file each     --connectors, DABLOONS_CONNECTORS_DIR
 ├─ data/          conversations, devices, connector state  --data, DABLOONS_DATA_DIR
@@ -173,7 +174,29 @@ Everything of yours that is not the ledger lives in one home directory, like
 
 Each can live elsewhere on its own, e.g. `agent.md` and `connectors/` in your
 ledger's git repo to version them. A missing `agent.md` or `connectors/` starts
-as a copy of the examples here. Also: `DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,
+as a copy of the examples here.
+
+`settings.json` holds only what differs from the defaults (`server/src/settings.ts`);
+without it everything is in S$ with no investment accounts:
+
+```json
+{
+  "currency": "S$",
+  "salary": "revenues:salary",
+  "groups": {
+    "investments": ["assets:broker", "assets:robo"],
+    "retirement": ["assets:pension"],
+    "receivables": ["assets:receivables"]
+  },
+  "emoji": { "expenses:pets": "🐶", "expenses:food": "" }
+}
+```
+
+An account in a group brings everything under it; `investments` and
+`retirement` make up the Investments page. Emojis are by exact account name,
+over a default set (`""` turns one off). The app edits these in Settings →
+Preferences, the agent edits the file when asked, and either way the ledger is
+rebuilt with them within seconds. Also: `DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,
 `DABLOONS_APNS_KEY_ID`, `DABLOONS_APNS_TEAM_ID`, `DABLOONS_APNS_TOPIC` for push.
 For development: `cd server && npm ci && npm run typecheck`; point
 `--ledger` at a copy of your journals, since the agent writes to it.

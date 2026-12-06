@@ -9,6 +9,7 @@
  * Everything that is yours and not the ledger lives in one home directory,
  * ~/.dabloons unless --home (DABLOONS_HOME) says otherwise:
  *
+ *   settings.json  your settings: currency, account groups, emojis (--cfg, DABLOONS_CFG)
  *   agent.md       the agent's instructions and memory (--agent-md, DABLOONS_AGENT_MD)
  *   connectors/    every connector, one .ts file each (--connectors, DABLOONS_CONNECTORS_DIR)
  *   data/          conversations, paired devices, connector state (--data, DABLOONS_DATA_DIR)
@@ -42,6 +43,7 @@ const { positionals, values } = parseArgs({
     ledger: { type: "string" },
     home: { type: "string" },
     "agent-md": { type: "string" },
+    cfg: { type: "string" },
     connectors: { type: "string" },
     data: { type: "string" },
     name: { type: "string" },
@@ -67,9 +69,9 @@ dabloons devices               paired phones
 dabloons revoke <id|name>      unpair a phone
 dabloons init DIR              start an empty ledger in DIR
 
-Your files (agent.md, connectors/, data/, credentials/) live in --home,
-default ~/.dabloons (DABLOONS_HOME); --agent-md, --connectors and --data move
-one of them elsewhere.`;
+Your files (settings.json, agent.md, connectors/, data/, credentials/) live in
+--home, default ~/.dabloons (DABLOONS_HOME); --cfg, --agent-md, --connectors
+and --data move one of them elsewhere.`;
 
 const ago = (iso: string | null) => {
   if (!iso) return "never";
@@ -104,6 +106,7 @@ switch (command) {
       name: values.name ?? env.DABLOONS_NAME ?? hostname(),
       journal,
       agentMd: expand(values["agent-md"] ?? env.DABLOONS_AGENT_MD ?? join(home, "agent.md")),
+      cfg: expand(values.cfg ?? env.DABLOONS_CFG ?? join(home, "settings.json")),
       dataDir,
       credentialsDir: expand(env.DABLOONS_CREDENTIALS_DIR ?? join(home, "credentials")),
       connectorsDir: expand(values.connectors ?? env.DABLOONS_CONNECTORS_DIR ?? join(home, "connectors")),

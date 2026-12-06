@@ -36,6 +36,7 @@ import {
   type BalanceSeriesView,
 } from '@/lib/ledger';
 import { useDabloons } from '@/state/dabloons';
+import { homeCurrency } from '@/lib/settings';
 
 type AccountView = BalanceSeriesView | 'all';
 
@@ -335,7 +336,7 @@ function AccountRow({
         {performance ? (
           <Text style={[styles.gain, { color: performance.gain >= 0 ? AppColors.positive : AppColors.danger }]}>
             {performance.gain >= 0 ? '+' : '−'}
-            {formatMoney(Math.abs(performance.gain), 'S$', 0)}
+            {formatMoney(Math.abs(performance.gain), homeCurrency(), 0)}
             {performance.pct == null ? '' : ` · ${formatPct(performance.pct)}`}
           </Text>
         ) : null}

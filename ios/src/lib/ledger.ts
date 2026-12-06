@@ -1,6 +1,7 @@
 import { AppColors } from '@/constants/theme';
 import type { BalanceView, LedgerAccount } from '@/lib/ledger-db';
 import type { Posting } from '@/lib/types';
+import { homeCurrency } from '@/lib/settings';
 
 export type AccountOption = {
   /** Balance today in S$. */
@@ -27,7 +28,7 @@ export function toAccountOptions(accounts: LedgerAccount[]): AccountOption[] {
     .map((account) => ({
       balance: account.balance,
       color: accountColor(account.account),
-      commodity: 'S$',
+      commodity: homeCurrency(),
       group: account.grp,
       label: accountLabel(account.account),
       name: account.account,

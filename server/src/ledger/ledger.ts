@@ -17,6 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { log } from "../log.ts";
 import { build, hledger, LedgerError } from "./build.ts";
+import { readSettings, settingsPath } from "../settings.ts";
 
 export class Snapshot {
   readonly data: Uint8Array;
@@ -152,7 +153,8 @@ export class Ledger {
 
   async #refresh(): Promise<Snapshot | null> {
     if (this.#snapshot && this.#files.length && this.#statStamp(this.#files) === this.#stamp) return this.#snapshot;
-    const files = await this.#listFiles();
+    // The settings file counts as one of the files: groups and the currency shape the build.
+    const files = [...(await this.#listFiles()), ...(settingsPath() ? [settingsPath()] : [])];
     const stamp = this.#statStamp(files);
     const version = this.#contentVersion(files);
     this.#files = files;
@@ -161,7 +163,7 @@ export class Ledger {
     const started = performance.now();
     let snapshot: Snapshot;
     try {
-      snapshot = new Snapshot(await build(this.journal, version, this.bin));
+      snapshot = new Snapshot(await build(this.journal, version, this.bin, readSettings()));
     } catch (error) {
       if (!(error instanceof LedgerError)) throw error;
       if (this.error !== error.message) log.warn(`ledger ${version} does not build; keeping the previous one: ${error.message}`);

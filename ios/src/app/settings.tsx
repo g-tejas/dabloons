@@ -8,6 +8,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, 
 import { AppColors } from '@/constants/theme';
 import { statusText } from '@/lib/connectors';
 import { checkServer, type ServerCheck, unpairServer, useServer } from '@/lib/server';
+import { useSettings } from '@/lib/settings';
 import { useDabloons } from '@/state/dabloons';
 
 /**
@@ -39,6 +40,8 @@ export default function SettingsScreen() {
     ]);
   }
 
+  const current = useSettings();
+  const grouped = current.groups.investments.length + current.groups.retirement.length;
   const host = server?.url.replace(/^https?:\/\//, '') ?? '';
   const status = !check
     ? 'Checking…'
@@ -110,6 +113,23 @@ export default function SettingsScreen() {
             <Text style={styles.footnote}>Ask the agent in the chat to add a connector for another source; it shows up here.</Text>
           </>
         ) : null}
+
+        <Text style={styles.section}>LEDGER</Text>
+        <View style={styles.card}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/preferences')}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+            <Ionicons color={AppColors.textSecondary} name="options-outline" size={20} />
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>Preferences</Text>
+              <Text numberOfLines={1} style={styles.rowDetail}>
+                {[current.currency, `${grouped} grouped account${grouped === 1 ? '' : 's'}`, `${Object.keys(current.emoji).length} emojis`].join(' · ')}
+              </Text>
+            </View>
+            <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={18} />
+          </Pressable>
+        </View>
 
         <Text style={styles.version}>
           dabloons {Application.nativeApplicationVersion ?? ''} ({Application.nativeBuildVersion ?? ''})

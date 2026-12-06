@@ -7,9 +7,10 @@
  * topping up is not counted as a return. A contribution is a posting into or
  * out of the account at its S$ cost then, except when the rest of the
  * transaction is only interest, dividends, fees, tax or a revaluation
- * (`equity:valuation:*`): those are returns. Salary into CPF is a contribution.
+ * (`equity:valuation:*`): those are returns. Salary (the salary account in settings) into CPF is a contribution.
  */
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { homeCurrency, settings } from '@/lib/settings';
 
 export const INVESTMENT_GROUPS = "('Investments', 'Retirement')";
 
@@ -36,19 +37,21 @@ export async function loadInvestments(db: SQLiteDatabase, today: string): Promis
        FROM transaction_postings p
        JOIN transactions t ON t.id = p.txn_id
        JOIN accounts a ON a.account = p.account AND a.grp IN ${INVESTMENT_GROUPS}
-       WHERE p.value IS NOT NULL AND t.date <= ?
+       WHERE p.value IS NOT NULL AND t.date <= ?1
          AND EXISTS (
            SELECT 1 FROM transaction_postings o
            WHERE o.txn_id = p.txn_id AND o.account <> p.account
-             AND NOT (o.acct1 IN ('expenses', 'revenues') AND o.account <> 'revenues:salary')
+             AND NOT (o.acct1 IN ('expenses', 'revenues') AND o.account <> ?2)
              AND o.account NOT LIKE 'equity:valuation%')
        GROUP BY t.date, p.account`,
       today,
+      settings().salary,
     ),
     db.getAllAsync<{ account: string; commodity: string }>(
       `SELECT h.account, h.commodity FROM holdings h
        JOIN accounts a ON a.account = h.account AND a.grp IN ${INVESTMENT_GROUPS}
-       WHERE h.commodity NOT IN ('S$', 'USD') AND h.quantity <> 0`,
+       WHERE h.commodity NOT IN (?, 'USD') AND h.quantity <> 0`,
+      homeCurrency(),
     ),
     db.getAllAsync<{ date: string; commodity: string; quote: string; price: number }>(
       `SELECT date, commodity, quote, price FROM prices WHERE date <= ? ORDER BY date`,
@@ -80,7 +83,7 @@ export async function loadInvestments(db: SQLiteDatabase, today: string): Promis
       while (r < rows.length && rows[r].date <= date) last = rows[r++];
       out[i] = last ? (last as { price: number }).price : null;
     });
-    return { out, quote: rows.at(-1)?.quote ?? 'S$' };
+    return { out, quote: rows.at(-1)?.quote ?? homeCurrency() };
   };
   const usd = daily('USD').out;
   const prices = held.map(({ account, commodity }) => {

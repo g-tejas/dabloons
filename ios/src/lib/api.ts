@@ -1,5 +1,15 @@
 import { forgetToken, serverToken, serverUrl } from '@/lib/server';
 import type { ChatSession, Health } from '@/lib/types';
+import type { Settings } from '@/lib/settings';
+
+/** The user's settings (lib/settings.ts) as the server has them. */
+export type SettingsDoc = {
+  /** In effect: the defaults with the file's values over them. */
+  settings: Settings;
+  defaults: Settings;
+  /** Hash of the file, checked on save. */
+  version: string;
+};
 
 export type AgentInstructions = {
   text: string;
@@ -103,6 +113,10 @@ export const dabloonsApi = {
   instructions: () => request<AgentInstructions>('/v1/agent/instructions'),
   saveInstructions: (text: string, version: string) =>
     request<AgentInstructions>('/v1/agent/instructions', json('PUT', { text, version })),
+
+  /** The user's settings (the server's --cfg file). Saving sends them whole, with the version read: a 409 means they changed since. */
+  settings: () => request<SettingsDoc>('/v1/settings'),
+  saveSettings: (settings: Settings, version: string) => request<SettingsDoc>('/v1/settings', json('PUT', { settings, version })),
 
   /** A review comment on a pending transaction; the agent acts on it in the background. */
   commentOnTransaction: (id: string, revision: string, comment: string) =>

@@ -3,22 +3,12 @@ import { Text, type StyleProp, type TextStyle } from 'react-native';
 import { AppColors } from '@/constants/theme';
 import { postingValue } from '@/lib/ledger';
 import type { Transaction } from '@/lib/types';
+import { useSettings } from '@/lib/settings';
 
-/** Example accounts. */
-const EMOJI: Record<string, string> = {
-  'expenses:food': '🍔',
-  'expenses:transport': '🚕',
-  'assets:bank': '🏦',
-  'liabilities:card': '💳',
-};
-
-export function accountEmoji(account: string): string | undefined {
-  return EMOJI[account.toLowerCase()];
-}
 
 /**
  * An account's exact ledger name, the parent dimmed (`expenses:` + `food`),
- * with an emoji in front for common accounts. It is a Text, so it can sit
+ * with the account's emoji (settings) in front. It is a Text, so it can sit
  * inside other text; `color` is the name's colour, `faint` the parent's.
  * `from` (a parent account) leaves that prefix out, for rows nested under it.
  */
@@ -43,7 +33,8 @@ export function AccountName({
 }) {
   const name = from && account.startsWith(`${from}:`) ? account.slice(from.length + 1) : account;
   const cut = name.lastIndexOf(':') + 1;
-  const icon = emoji ? accountEmoji(account) : undefined;
+  const settings = useSettings();
+  const icon = emoji ? settings.emoji[account.toLowerCase()] || undefined : undefined;
   return (
     <Text numberOfLines={numberOfLines} selectable={selectable} style={[color ? { color } : null, style]}>
       {icon ? `${icon} ` : ''}

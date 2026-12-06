@@ -19,7 +19,7 @@ import { DatabaseSync } from "node:sqlite";
 import { log } from "../log.ts";
 import { accountGroup as groupOf, DEFAULTS, type Settings } from "../settings.ts";
 
-export const SCHEMA_VERSION = "3";
+export const SCHEMA_VERSION = "4";
 /** The settings this build uses (set at the start of build(); builds never overlap). */
 let settings: Settings = DEFAULTS;
 /** The home currency: every value is in it. */
@@ -386,7 +386,99 @@ CREATE TABLE holdings (account TEXT NOT NULL, commodity TEXT NOT NULL, quantity 
 -- Market prices: one unit of commodity costs price units of quote.
 CREATE TABLE prices (date TEXT NOT NULL, commodity TEXT NOT NULL, quote TEXT NOT NULL, price REAL NOT NULL);
 CREATE INDEX prices_idx ON prices (commodity, date);
+-- Subscriptions: one row per periodic rule tagged subscription:<id> (subscriptions.journal).
+-- period is the rule as written (monthly from 2026-05-12 [to ...]); account, amount_text,
+-- commodity and quantity its expected charge; start its first expected date, end its
+-- \`to\` date (the charge that never came) or NULL. charges counts the real transactions
+-- tagged with the id, last_value and total_value their home-currency cost on the rule's
+-- account; monthly_value is the cost per month (last charge, else the expected amount
+-- when it is in the home currency). next_due is the next expected charge; status is
+-- live, missed (next_due over a week ago) or ended.
+CREATE TABLE subscriptions (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, period TEXT NOT NULL, account TEXT NOT NULL,
+    amount_text TEXT, commodity TEXT, quantity REAL,
+    start TEXT, end TEXT, interval_days REAL,
+    charges INTEGER NOT NULL, first_charge TEXT, last_charge TEXT, last_value REAL, total_value REAL,
+    monthly_value REAL, next_due TEXT, status TEXT NOT NULL
+);
 `;
+
+// --- subscriptions ---------------------------------------------------------------
+
+/** How many days a missed charge may be late before its subscription counts as missed. */
+const GRACE_DAYS = 7;
+const DAY = 86_400_000;
+const MONTH = 365.25 / 12;
+const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
+const addDays = (date: string, n: number) => new Date(Date.parse(date) + n * DAY).toISOString().slice(0, 10);
+
+/** Days between charges for a period expression (a month is a twelfth of a year), or null for an unusual one. */
+function periodDays(period: string): number | null {
+  const every = /\bevery\s+(\d+)\s+(day|week|month|quarter|year)s?\b/i.exec(period);
+  const unit = { day: 1, week: 7, month: MONTH, quarter: 3 * MONTH, year: 12 * MONTH } as Record<string, number>;
+  if (every) return Number(every[1]) * unit[every[2]!.toLowerCase()]!;
+  const word = /\b(daily|weekly|biweekly|fortnightly|monthly|bimonthly|quarterly|yearly|annually)\b/i.exec(period)?.[1]?.toLowerCase();
+  const words: Record<string, number> = { daily: 1, weekly: 7, biweekly: 14, fortnightly: 14, monthly: MONTH, bimonthly: 2 * MONTH, quarterly: 3 * MONTH, yearly: 12 * MONTH, annually: 12 * MONTH };
+  return word ? words[word]! : null;
+}
+
+/**
+ * One row per subscription: the periodic rules tagged \`subscription:<id>\`
+ * (their expected dates come from \`hledger print --forecast\`), with the real
+ * charges carrying the same tag. The next charge due is the first expected date
+ * after the one the last charge paid; status is \`ended\` past the rule's \`to\`,
+ * \`missed\` when that charge is more than GRACE_DAYS late, else \`live\`.
+ */
+function exportSubscriptions(forecastJson: string, db: DatabaseSync, today: string): Row[] {
+  type Rule = { id: string; name: string; period: string; account: string; amount: Amount | null; expected: string[] };
+  const rules = new Map<string, Rule>();
+  for (const t of JSON.parse(forecastJson) as Txn[]) {
+    const tags = new Map(t.ttags ?? []);
+    const generated = tags.get("_generated-transaction");
+    const id = tags.get("subscription")?.trim();
+    if (!generated || !id) continue;
+    let rule = rules.get(id);
+    if (!rule) {
+      const charge = t.tpostings.find((p) => p.pamount[0] && Number(decimalOf(p.pamount[0]).m) > 0) ?? t.tpostings[0];
+      rule = { id, name: t.tdescription.trim(), period: generated.replace(/^~\s*/, "").trim(), account: charge?.paccount ?? "", amount: charge?.pamount[0] ?? null, expected: [] };
+      rules.set(id, rule);
+    }
+    rule.expected.push(t.tdate);
+  }
+  const charges = db.prepare(`
+    SELECT t.date AS date,
+           COALESCE(SUM(CASE WHEN tp.account = :account THEN tp.value END), SUM(CASE WHEN tp.value > 0 THEN tp.value END)) AS value
+    FROM transactions t JOIN transaction_postings tp ON tp.txn_id = t.id
+    WHERE json_extract(t.tags, '$.subscription') = :id
+    GROUP BY t.id ORDER BY t.date`);
+  const rows: Row[] = [];
+  for (const rule of [...rules.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+    const expected = [...new Set(rule.expected)].sort();
+    const gaps = expected.slice(1).map((date, i) => days(expected[i]!, date)).sort((a, b) => a - b);
+    const interval = periodDays(rule.period) ?? (gaps.length ? gaps[Math.floor(gaps.length / 2)]! : null);
+    const paid = charges.all({ id: rule.id, account: rule.account }) as { date: string; value: number | null }[];
+    const last = paid.at(-1);
+    const end = /\bto\s+(\d{4}-\d{2}-\d{2})\b/.exec(rule.period)?.[1] ?? null;
+    const after = last ? addDays(last.date, Math.floor((interval ?? 0) / 2)) : "";
+    const next = expected.find((date) => date > after) ?? null;
+    const status = end && (!next || next >= end) ? "ended" : next && days(next, today) > GRACE_DAYS ? "missed" : "live";
+    const amount = rule.amount;
+    const quantity = amount ? Number(decString(decimalOf(amount))) : null;
+    const expectedValue = amount && amount.acommodity === home ? quantity : null;
+    const cost = last?.value ?? expectedValue;
+    const values = paid.map((charge) => charge.value).filter((value): value is number => value !== null);
+    rows.push([
+      rule.id, rule.name, rule.period, rule.account,
+      amount ? amountText(amount) : null, amount?.acommodity ?? null, quantity,
+      expected[0] ?? null, end, interval === null ? null : pyRound2(interval),
+      paid.length, paid[0]?.date ?? null, last?.date ?? null, last?.value ?? null,
+      values.length ? pyRound2(values.reduce((a, b) => a + b, 0)) : null,
+      cost !== null && cost !== undefined && interval ? pyRound2((cost * MONTH) / interval) : null,
+      status === "ended" ? null : next, status,
+    ]);
+  }
+  return rows;
+}
 
 // --- build ---------------------------------------------------------------------
 
@@ -422,6 +514,10 @@ export async function build(journal: string, version: string, bin = "hledger", u
     run(["prices", "--infer-market-prices"]),
   ]);
   const { postings, transactions, txnPostings } = exportLedger(valued, rawJson, dirname(journal));
+  // Subscriptions: every expected charge of the periodic rules, from the first
+  // transaction to a year ahead (-I: the generated charges would break assertions).
+  const first = transactions.reduce<string>((min, row) => (min && min <= String(row[1]) ? min : String(row[1])), "");
+  const forecast = await run(["print", "-I", `--forecast=${first || localDate()}..${localDate(400)}`, "tag:subscription", "-O", "json"]);
   const balances = exportBalances(balancesCsv);
   const { accounts, holdings } = exportAccounts(accountsValued, accountsNative, declared);
   const prices = exportPrices(pricesText);
@@ -448,6 +544,7 @@ export async function build(journal: string, version: string, bin = "hledger", u
     insert("accounts", accounts, 6);
     insert("holdings", holdings, 3);
     insert("prices", prices, 4);
+    insert("subscriptions", exportSubscriptions(forecast, db, localDate()), 18);
     db.exec("COMMIT");
     return db.serialize();
   } finally {

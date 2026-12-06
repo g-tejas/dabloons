@@ -65,6 +65,9 @@ export class Snapshot {
 
 type Stamp = string;
 
+/** Today, local time (YYYY-MM-DD). */
+const today = () => new Date().toLocaleDateString("sv");
+
 export class Ledger {
   readonly journal: string;
   readonly bin: string;
@@ -132,7 +135,8 @@ export class Ledger {
   #statStamp(files: string[]): Stamp {
     // Directories too, so a new month file matched by an include glob counts.
     const paths = [...new Set([...files, ...files.map((f) => dirname(f))])].sort();
-    return paths
+    // And the day: what is due (subscriptions) changes with it.
+    return `${today()}\n` + paths
       .map((path) => {
         try {
           const st = statSync(path, { bigint: true });
@@ -146,6 +150,7 @@ export class Ledger {
 
   #contentVersion(files: string[]): string {
     const digest = createHash("sha256");
+    digest.update(`${today()}\0`);
     for (const path of [...files].sort()) {
       let content: Buffer;
       try {

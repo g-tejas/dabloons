@@ -349,6 +349,7 @@ Discover and boot a specific simulator UUID with `xcrun simctl`; do not assume a
 ## Data
 
 - The app's data is `finance.sqlite` from `GET /v1/snapshot` (the protocol says when it changes) plus the protocol's `pending` list, built from the journals named by `DABLOONS_JOURNAL`. Its schema is `SQLITE_SCHEMA` in `server/src/ledger/build.ts`; `ios/src/lib/ledger-db.ts` holds every query the app runs.
+- Subscriptions: the `subscriptions` table has one row per periodic rule tagged `subscription:<id>` in the ledger (its expected charges come from `hledger print --forecast`), with its real charges (transactions with the same tag), the next charge due and a status (live, missed, ended). The ledger rebuilds when the day changes too, so status stays current.
 - For experiments, point `DABLOONS_JOURNAL` at a copy of the journals in a temporary directory, never at the real checkout.
 
 ## Validation before handoff

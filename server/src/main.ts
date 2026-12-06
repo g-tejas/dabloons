@@ -29,6 +29,7 @@ import { Ledger, type Snapshot } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import { printPairing } from "./pairing.ts";
 import { dropPrivileges } from "./privileges.ts";
+import { Alerts } from "./alerts.ts";
 import { PROTOCOL, ProtocolHub } from "./protocol.ts";
 import { Notifier } from "./push.ts";
 import { runQuery } from "./query.ts";
@@ -96,13 +97,32 @@ export async function serve(options: ServeOptions): Promise<void> {
       })
       .catch((error) => log.warn(`push notification failed: ${error}`));
   });
+  // Problems the devices should see: an alert while it lasts, a push when it starts.
+  const alerts = new Alerts();
+  alerts.onChange((_alerts, raised) => {
+    if (!raised) return;
+    const body = raised.message.length > 300 ? `${raised.message.slice(0, 299)}…` : raised.message;
+    void notifier
+      .send({ title: raised.title, body, url: "dabloons://alerts", threadId: "alerts" })
+      .catch((error) => log.warn(`push notification failed: ${error}`));
+  });
+  ledger.onError((error) => {
+    if (!error) return alerts.clear("ledger");
+    // hledger's own words, without its preamble and with paths relative to the ledger.
+    const why = error
+      .replace(/^hledger \S+ failed:\s*/, "")
+      .replace(/^hledger: Error: /, "")
+      .replaceAll(`${ledger.root}/`, "")
+      .trim();
+    alerts.raise("ledger", "The ledger stopped updating", `${why}\n\nThe app shows the last version that built until this is fixed.`);
+  });
   const stopWatch = ledger.watch();
 
   // Outside data (email, IBKR, ...) → the agent → pending transactions. The agent can write new connectors.
   const connectors = new ConnectorHost(options.connectorsDir, { agent, ledger, notifier, dataDir }, credentials);
   agent.registry.install(connectorExtension(connectors));
   await connectors.start();
-  const hub = new ProtocolHub({ ledger, devices, connectors, agent, credentials, name: options.name });
+  const hub = new ProtocolHub({ ledger, devices, connectors, agent, credentials, alerts, name: options.name });
 
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   await app.register(compress, { customTypes: /^application\/(json|vnd\.sqlite3)/, threshold: 1000 });

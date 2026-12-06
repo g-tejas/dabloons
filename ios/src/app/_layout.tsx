@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 
+import { AlertToast } from '@/components/alert-toast';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ServerSetup } from '@/components/server-setup';
@@ -51,6 +52,7 @@ export default function RootLayout() {
               <Stack.Screen name="connector" options={{ headerShown: false, presentation: 'modal' }} />
               <Stack.Screen name="instructions" options={{ headerShown: false, presentation: 'modal' }} />
             </Stack>
+            <AlertToast />
           </DabloonsProvider>
         ) : (
           <ServerSetup unpairedUrl={server?.url} />

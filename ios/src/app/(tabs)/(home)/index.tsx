@@ -12,6 +12,7 @@ import { SpendingBars } from '@/components/home/spending-bars';
 import { SpendingDonut } from '@/components/home/spending-donut';
 import { AppColors } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
+import type { ServerAlert } from '@/lib/protocol';
 import type { LedgerPoint } from '@/lib/ledger';
 import { useDabloons } from '@/state/dabloons';
 import { homeCurrency } from '@/lib/settings';
@@ -23,7 +24,7 @@ import { homeCurrency } from '@/lib/settings';
  */
 export default function HomeScreen() {
   const { scrollRef, onScroll } = tabBarController.useCollapsingScroll('home');
-  const { home, totals, balanceSeries, refreshing, online, error, refresh } = useDabloons();
+  const { home, totals, balanceSeries, refreshing, online, error, alerts, refresh } = useDabloons();
   const [selected, setSelected] = useState<number | null>(null);
 
   const netWorth = useMemo(() => {
@@ -68,6 +69,9 @@ export default function HomeScreen() {
               </Text>
             </View>
           ) : null}
+          {alerts.map((alert) => (
+            <AlertBanner alert={alert} key={alert.id} />
+          ))}
 
           {!home ? (
             <View style={styles.loading}>
@@ -273,12 +277,37 @@ function longDate(date: string) {
   return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', weekday: 'short' });
 }
 
+/** A problem on the server, shown while it lasts; tap for the full message. */
+function AlertBanner({ alert }: { alert: ServerAlert }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Pressable
+      accessibilityHint={open ? 'Shows less' : 'Shows the whole message'}
+      accessibilityLabel={`${alert.title}. ${alert.message}`}
+      accessibilityRole="button"
+      onPress={() => setOpen((value) => !value)}
+      style={({ pressed }) => [styles.alertBanner, pressed && styles.pressed]}>
+      <Ionicons color={AppColors.warning} name="warning-outline" size={19} />
+      <View style={styles.alertCopy}>
+        <Text style={styles.alertTitle}>{alert.title}</Text>
+        <Text numberOfLines={open ? undefined : 3} selectable={open} style={styles.alertText}>
+          {alert.message}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { backgroundColor: AppColors.background, flex: 1 },
   safeArea: { flex: 1 },
   content: { gap: 28, paddingBottom: 150, paddingHorizontal: 20, paddingTop: 10 },
   offlineBanner: { alignItems: 'center', backgroundColor: AppColors.dangerSoft, borderRadius: 15, flexDirection: 'row', gap: 10, marginRight: 34, padding: 13 },
   offlineText: { color: AppColors.danger, flex: 1, fontSize: 13, fontWeight: '600' },
+  alertBanner: { alignItems: 'flex-start', backgroundColor: AppColors.warningSoft, borderRadius: 15, flexDirection: 'row', gap: 10, marginRight: 34, padding: 13 },
+  alertCopy: { flex: 1, gap: 3 },
+  alertTitle: { color: AppColors.warning, fontSize: 14, fontWeight: '700' },
+  alertText: { color: AppColors.textSecondary, fontSize: 13 },
   loading: { alignItems: 'center', paddingVertical: 120 },
   pressed: { opacity: 0.6 },
   // Zero height so the hero keeps its place; the gear sits beside its eyebrow.

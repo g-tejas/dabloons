@@ -2,8 +2,9 @@
  * The dabloons protocol, app side: one WebSocket to the active server
  * (/v1/dabloons, this device's token in the Authorization header), JSON
  * messages both ways. The server says when there is a new ledger snapshot,
- * sends the pending transactions ready to show, and the status of its sources;
- * the app sends its APNs token (hello) and confirms.
+ * sends the pending transactions ready to show, the status of its sources and
+ * any problem it has (alerts); the app sends its APNs token (hello) and
+ * confirms.
  *
  * Confirms wait in an outbox (kept on the device) until the server answers, and
  * are sent again after a reconnect: each carries the transaction's revision, so
@@ -49,11 +50,16 @@ export type ConnectorStatus = {
 
 export type SnapshotSummary = LedgerMeta & { size: number; pending: number };
 
+/** A problem on the server that lasts until it is fixed (id "ledger": the journal does not build). */
+export type ServerAlert = { id: string; title: string; message: string; since: string };
+
 export type ProtocolEvents = {
   /** The server's ledger version (on connect and whenever it changes). */
   onSnapshot: (snapshot: SnapshotSummary) => void;
   onPending: (pending: { version: string; transactions: Transaction[] }) => void;
   onConnectors: (connectors: ConnectorStatus[]) => void;
+  /** Every alert on the server; [] when all is well. */
+  onAlerts: (alerts: ServerAlert[]) => void;
   /** Connected or not; `closedBy` is set when the server closed it on purpose (4001: unpaired). */
   onConnection: (connected: boolean, closedBy?: { code: number; reason: string }) => void;
 };
@@ -222,6 +228,9 @@ export class DabloonsConnection {
         return;
       case 'connectors':
         this.#events.onConnectors(message.data as ConnectorStatus[]);
+        return;
+      case 'alerts':
+        this.#events.onAlerts(Array.isArray(message.data) ? (message.data as ServerAlert[]) : []);
         return;
       case 'ack':
       case 'error': {

@@ -6,9 +6,19 @@ import { Linking, Platform } from 'react-native';
 
 import { setPushRegistration } from '@/lib/protocol';
 
+const ALERTS_URL = 'dabloons://alerts';
+
+/** The `url` the server put in the push (at the payload's top level). */
+function notificationUrl(request: Notifications.NotificationRequest): unknown {
+  const { content, trigger } = request;
+  const payload = trigger && 'payload' in trigger ? (trigger.payload as Record<string, unknown> | null) : null;
+  return content.data?.url ?? payload?.url;
+}
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
+  // In the foreground an alert shows as the app's own toast (AlertToast) instead.
+  handleNotification: async (notification) => ({
+    shouldShowBanner: notificationUrl(notification.request) !== ALERTS_URL,
     shouldShowList: true,
     shouldPlaySound: false,
     shouldSetBadge: true,
@@ -33,12 +43,11 @@ async function registerForPush() {
 }
 
 function openFromNotification(response: Notifications.NotificationResponse) {
-  const { content, trigger } = response.notification.request;
-  const payload =
-    trigger && 'payload' in trigger ? (trigger.payload as Record<string, unknown> | null) : null;
-  const url = content.data?.url ?? payload?.url;
+  const url = notificationUrl(response.notification.request);
   if (url === 'dabloons://queue') {
     router.push('/(tabs)/(review)/queue');
+  } else if (url === ALERTS_URL) {
+    router.navigate('/(tabs)/(home)');
   } else if (typeof url === 'string') {
     void Linking.openURL(url);
   }

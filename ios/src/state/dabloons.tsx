@@ -1,6 +1,6 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type ConnectorStatus, DabloonsConnection } from '@/lib/protocol';
+import { type ConnectorStatus, DabloonsConnection, type ServerAlert } from '@/lib/protocol';
 import { forgetToken, serverToken, serverUrl } from '@/lib/server';
 
 import {
@@ -67,6 +67,8 @@ type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
   lastUpdated: Date | null;
   /** The server's connectors (Fastmail, IBKR, ...; first the AI agent's settings) and how they are doing. */
   connectors: ConnectorStatus[];
+  /** Problems on the server, such as a ledger that stopped building; [] when all is well. */
+  alerts: ServerAlert[];
   /** Set a connector's credentials ('' removes one). */
   configureConnector: (name: string, values: Record<string, string>) => Promise<void>;
   refresh: () => Promise<void>;
@@ -146,6 +148,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
   // The review queue as the server sends it; until it arrives, the database's.
   const [pending, setPending] = useState<Transaction[] | null>(null);
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
+  const [alerts, setAlerts] = useState<ServerAlert[]>([]);
   const connectionRef = useRef<DabloonsConnection | null>(null);
   // The ledger version on screen; read by the background watch loop, never during render.
   const versionRef = useRef<string | undefined>(undefined);
@@ -210,6 +213,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       },
       onPending: ({ transactions }) => setPending(transactions),
       onConnectors: setConnectors,
+      onAlerts: setAlerts,
       onConnection: (now, closedBy) => {
         if (closedBy?.code === 4001) forgetToken(); // unpaired on the server: pair again
         if (now) {
@@ -273,12 +277,13 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       error,
       lastUpdated,
       connectors,
+      alerts,
       configureConnector,
       refresh,
       clearError: () => setError(null),
       approveTransaction,
     }),
-    [approveTransaction, configureConnector, connectors, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
+    [alerts, approveTransaction, configureConnector, connectors, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
   );
 
   return <DabloonsContext.Provider value={value}>{children}</DabloonsContext.Provider>;

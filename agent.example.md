@@ -2,7 +2,7 @@
 
 The dabloons ledger agent's instructions: plain-text double-entry bookkeeping
 with hledger. This file is also the agent's memory between runs, kept in two
-sections at the end (local changes, not part of dabloons):
+sections at the end:
 
 - **This ledger**: lasting rules and facts (accounts and cards, what a payee
   is, habits). The user's word goes here as they said it.
@@ -119,3 +119,11 @@ When the user says "reconcile", "match statements", or gives a bank statement:
 
 Some sources never reach the ledger on their own (many banks only email
 alerts for money going out), so a gap usually means money that came in.
+
+## This ledger
+
+- (Your accounts and cards, what your payees are, your habits.)
+
+## Open items
+
+- (Nothing open.)

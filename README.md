@@ -34,10 +34,12 @@ thing that writes them. It does five things:
    directory. It edits the journals directly; transactions it adds or edits land as
    pending (`!`) until you confirm them in the app. The app's AI tab is one chat with it.
    Conversations are durable: a run survives a restart or a dropped request.
-   Its instructions are one file, `server/agent.md`: the general rules
-   (conventions, pending `!`, reconciling, amortizing). Add your own (your
-   accounts, payees, habits) to the same file as local changes; the agent adds
-   to it too when you tell it a rule to keep.
+   Its instructions are one markdown file that lives with your ledger, not in
+   this repo (`--agent-md`, default `agent.md` next to the journal). The first
+   start copies `agent.example.md`: the general rules (conventions, pending
+   `!`, reconciling, amortizing), then your own under "This ledger" (accounts,
+   payees, habits) and the agent's work in progress under "Open items". It is
+   the agent's memory between runs; you read and edit it in the app.
 4. **Runs the connectors** (`server/connectors/`): each fetches what is new
    from one source and the agent books it as pending transactions. Fastmail
    (new mail, pushed within seconds) and Interactive Brokers (the daily Flex
@@ -61,11 +63,11 @@ The server never touches git; committing the journals is up to your ledger repo
   - `connectors/` — the connectors themselves (one file each) and the guide.
   - `src/credentials.ts`, `src/privileges.ts` — the credential store and dropping root in the container.
   - `src/agent.ts` — the agent: tools, prompt, the chat, background tasks.
-  - `agent.md` — the agent's instructions (add your own rules to it locally).
   - `src/pending.ts` — the pending transactions as the app shows them.
   - `src/journal.ts` — edits without AI (confirming a pending transaction).
   - `src/push.ts` — APNs.
   - `src/main.ts` — HTTP routes, auth, startup.
+- `agent.example.md` — the template for the agent's instructions.
 - `ios/` — the Expo/React Native app.
 - `deploy/` — running it as a rootless Podman quadlet (see `deploy/README.md`).
 - `dabloons` — the command (`serve`, `pair`, `devices`, `revoke`, `init`).
@@ -150,7 +152,8 @@ the agent runs as the same user as the server and could read the file.
 ## Options
 
 `./dabloons serve` takes `--ledger` (a journal, or a directory with
-`.hledger.journal`; `DABLOONS_JOURNAL`), `--url` (`DABLOONS_PUBLIC_URL`),
+`.hledger.journal`; `DABLOONS_JOURNAL`), `--agent-md` (`DABLOONS_AGENT_MD`,
+default `agent.md` next to the journal), `--url` (`DABLOONS_PUBLIC_URL`),
 `--port` (`PORT`, default 8000), `--host` (`HOST`, default 0.0.0.0), `--name`
 (`DABLOONS_NAME`, default the host name) and `--data` (`DABLOONS_DATA_DIR`,
 default `~/.local/share/dabloons`). Also: `DABLOONS_CREDENTIALS_DIR` (default

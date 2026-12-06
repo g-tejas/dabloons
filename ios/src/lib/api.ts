@@ -99,7 +99,7 @@ export const dabloonsApi = {
   clearChat: () => request<ChatSession>('/v1/chat/clear', { method: 'POST' }),
   undoClearChat: () => request<ChatSession>('/v1/chat/undo-clear', { method: 'POST' }),
 
-  /** The agent's instructions (server/agent.md). Saving needs the version you read: a 409 means it changed since. */
+  /** The agent's instructions (the server's --agent-md file). Saving needs the version you read: a 409 means it changed since. */
   instructions: () => request<AgentInstructions>('/v1/agent/instructions'),
   saveInstructions: (text: string, version: string) =>
     request<AgentInstructions>('/v1/agent/instructions', json('PUT', { text, version })),

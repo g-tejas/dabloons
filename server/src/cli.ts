@@ -1,10 +1,12 @@
 /**
  * The dabloons command (`./dabloons` at the repo root runs it).
  *
- *   dabloons serve --ledger PATH [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME] [--data DIR]
+ *   dabloons serve --ledger PATH [--agent-md FILE] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME] [--data DIR]
  *       Run the server on an hledger journal (a file, or a directory with
  *       .hledger.journal). While no phone is paired it prints a QR code and
  *       a one-time code to pair one. --url is the address phones reach it at.
+ *       --agent-md is the agent's instructions (default agent.md next to the
+ *       journal; started from agent.example.md if missing).
  *   dabloons pair [--url URL]      another pairing code (valid 10 minutes)
  *   dabloons devices               paired devices
  *   dabloons revoke <id or name>   unpair a device
@@ -14,7 +16,7 @@
  */
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -28,6 +30,7 @@ const { positionals, values } = parseArgs({
     port: { type: "string" },
     host: { type: "string" },
     ledger: { type: "string" },
+    "agent-md": { type: "string" },
     data: { type: "string" },
     name: { type: "string" },
     help: { type: "boolean", short: "h" },
@@ -40,7 +43,7 @@ const dataDir = resolve(values.data ?? env.DABLOONS_DATA_DIR ?? join(homedir(), 
 const url = (values.url ?? env.DABLOONS_PUBLIC_URL)?.replace(/\/+$/, "") || undefined;
 const devices = () => new DeviceRegistry(join(dataDir, "devices.json"));
 
-const USAGE = `dabloons serve --ledger PATH [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME] [--data DIR]
+const USAGE = `dabloons serve --ledger PATH [--agent-md FILE] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME] [--data DIR]
 dabloons pair [--url URL]      pair another phone (QR code + one-time code)
 dabloons devices               paired phones
 dabloons revoke <id|name>      unpair a phone
@@ -52,9 +55,14 @@ const ago = (iso: string | null) => {
   return minutes < 60 ? `${minutes} min ago` : minutes < 2880 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`;
 };
 
+/** An absolute path, with a leading ~ for the home directory. */
+function expand(path: string): string {
+  return resolve(path.replace(/^~(?=\/|$)/, homedir()));
+}
+
 /** A journal file, or a directory holding .hledger.journal. */
 function journalPath(path: string): string {
-  const full = resolve(path.replace(/^~(?=\/|$)/, homedir()));
+  const full = expand(path);
   if (existsSync(full) && statSync(full).isDirectory()) return join(full, ".hledger.journal");
   return full;
 }
@@ -78,6 +86,7 @@ switch (command) {
       url,
       name: values.name ?? env.DABLOONS_NAME ?? hostname(),
       journal,
+      agentMd: expand(values["agent-md"] ?? env.DABLOONS_AGENT_MD ?? join(dirname(journal), "agent.md")),
       dataDir,
       credentialsDir: resolve(env.DABLOONS_CREDENTIALS_DIR ?? join(dataDir, "credentials")),
       connectorsDir: resolve(env.DABLOONS_CONNECTORS_DIR ?? fileURLToPath(new URL("../connectors", import.meta.url))),

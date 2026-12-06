@@ -21,7 +21,7 @@ import { CodingTools } from "@earendil-works/pi-durable/tools";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
 
 import type { CredentialStore } from "./credentials.ts";
-import { INSTRUCTIONS_PATH, readInstructions } from "./instructions.ts";
+import { instructionsPath, readInstructions } from "./instructions.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import type { Notifier } from "./push.ts";
@@ -59,9 +59,9 @@ const DEFAULT_MODEL = "anthropic/claude-opus-5.5";
 /** The instructions (instructions.ts), read on every run so an edit applies at once. */
 function instructions(): string {
   try {
-    return `From ${INSTRUCTIONS_PATH} (the user can read and edit it in the app):\n\n${readInstructions().text.trim()}`;
+    return `From ${instructionsPath()} (the user can read and edit it in the app):\n\n${readInstructions().text.trim()}`;
   } catch {
-    return `(${INSTRUCTIONS_PATH} is missing.)`;
+    return `(${instructionsPath()} is missing.)`;
   }
 }
 

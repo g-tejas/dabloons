@@ -24,7 +24,7 @@ import { ConnectorError, ConnectorHost } from "./connectors.ts";
 import { CredentialStore } from "./credentials.ts";
 import { DeviceRegistry, PairingError, type Device } from "./devices.ts";
 import { EditError } from "./journal.ts";
-import { InstructionsConflict, readInstructions, writeInstructions } from "./instructions.ts";
+import { InstructionsConflict, readInstructions, useInstructions, writeInstructions } from "./instructions.ts";
 import { Ledger, type Snapshot } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import { printPairing } from "./pairing.ts";
@@ -50,6 +50,8 @@ export type ServeOptions = {
   name?: string;
   /** The hledger journal (the ledger's main file). */
   journal: string;
+  /** The agent's instructions (instructions.ts); created from agent.example.md if missing. */
+  agentMd: string;
   dataDir: string;
   /** Kept apart from what the agent can read; see credentials.ts. */
   credentialsDir: string;
@@ -69,6 +71,7 @@ export async function serve(options: ServeOptions): Promise<void> {
   const credentials = new CredentialStore(options.credentialsDir);
   const ledger = new Ledger(options.journal, { hledger: options.hledger, publish: options.publish });
   dropPrivileges();
+  if (useInstructions(options.agentMd)) log.info(`Started the agent's instructions at ${options.agentMd} from agent.example.md`);
 
   const agent = await Agent.open({ dataDir, ledger, notifier, credentials });
 
@@ -196,7 +199,7 @@ export async function serve(options: ServeOptions): Promise<void> {
 
   // --- AI tab: one chat with the ledger agent ------------------------------------------
 
-  // The agent's instructions (server/agent.md): read, and save if unchanged since read.
+  // The agent's instructions (--agent-md): read, and save if unchanged since read.
   app.get("/v1/agent/instructions", async () => readInstructions());
   app.put<{ Body: { text?: string; version?: string } }>("/v1/agent/instructions", async (request) => {
     try {

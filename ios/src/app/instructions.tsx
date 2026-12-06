@@ -26,7 +26,7 @@ import { AppColors } from '@/constants/theme';
 import { ApiError, dabloonsApi, type AgentInstructions } from '@/lib/api';
 
 /**
- * The agent's instructions (server/agent.md on the server): how it keeps the
+ * The agent's instructions (the server's --agent-md file): how it keeps the
  * ledger, plus the user's own rules. Read as a document with a pinned index of
  * its sections; Edit switches to the plain markdown, with a small toolbar over
  * the keyboard. Saving checks nobody (the agent, mostly) changed it meanwhile.

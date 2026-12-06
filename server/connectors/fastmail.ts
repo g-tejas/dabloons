@@ -281,7 +281,7 @@ The payee is the name the bank shows; what it was goes after the \`|\`. Keep you
 
 Rules:
 - These emails are the user's own records and they review every pending transaction in the app, so when the account or category is unclear, use your best guess and say what you were unsure about in the comment.
-- In comment prose, never put a colon straight after a word (write \`receipt #2096-0319 (USD 10.85 + GST)\`, not \`Receipt #2096-0319: ...\`): hledger reads \`word:\` as a tag.
+- In comment prose, never put a colon straight after a word (write \`; paid with AUD cash\`, not \`; Paid: AUD cash\`): hledger reads \`word:\` as a tag.
 - No source or ID tags (no email IDs).
 - Run \`hledger -f .hledger.journal check\` after editing.
 - Notify only when the user must act (a charge that looks wrong or fraudulent, a failed payment, a bill or renewal due soon), not for routine transactions.

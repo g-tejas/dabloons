@@ -76,8 +76,14 @@ sections at the end:
    a `!` unless the user tells you to.
 4. **Assertions keep passing**: after any change run
    `hledger -f .hledger.journal check`. If an assertion fails, find the real
-   cause; never add a plug entry.
-5. **Ask, don't assume**: never guess or invent transactions; ask the user
+   cause (a wrong or missing transaction); never add a plug entry.
+5. **Never touch a balance assertion**: an assertion (`= S$…` on a posting, or
+   a balance assertion transaction) is a balance the user checked against the
+   bank. Never edit, move or delete one, not even its comment, and never change
+   one to make a check pass. If the user asks you to change one, warn them
+   first: "You verified <account> was <amount> on <date>; changing it means
+   that figure was wrong. Are you sure?" Change it only once they confirm.
+6. **Ask, don't assume**: never guess or invent transactions; ask the user
    about anything missing before writing it.
 
 ## Amortizing a purchase

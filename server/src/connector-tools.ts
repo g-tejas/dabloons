@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
 import { bool, int, obj, opt, str } from "@earendil-works/pi-schema";
 
-import type { ConnectorHost } from "./connectors.ts";
+import { EXAMPLES_DIR, type ConnectorHost } from "./connectors.ts";
 
 export function connectorExtension(host: ConnectorHost) {
-  const guide = join(host.dir, "README.md");
+  const guide = join(EXAMPLES_DIR, "README.md");
 
   const list = defineTool({
     name: "connectors_status",

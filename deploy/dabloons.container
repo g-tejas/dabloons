@@ -23,17 +23,17 @@ DropCapability=ALL
 AddCapability=CAP_SETUID CAP_SETGID
 NoNewPrivileges=true
 
-# EDIT: this repo's checkout. Writable: the agent adds connectors to server/connectors/.
-Volume=%h/git/dabloons:/dabloons
+# EDIT: this repo's checkout: the code, read-only.
+Volume=%h/git/dabloons:/dabloons:ro
 # EDIT: your ledger: the directory with .hledger.journal. The agent edits it.
 Volume=%h/ledger:/ledger
-# Agent conversations, the chat, paired devices, the connectors' state.
-Volume=%h/.local/share/dabloons/data:/data
-Environment=DABLOONS_DATA_DIR=/data
-# The credentials set in the app: owned by root inside the container, so the
-# agent (your user) cannot read them. :U hands the directory to that root.
-Volume=%h/.local/share/dabloons/credentials:/credentials:U
-Environment=DABLOONS_CREDENTIALS_DIR=/credentials
+# Your dabloons home: agent.md, connectors/, data/ (see the README). The agent
+# edits agent.md and writes connectors.
+Volume=%h/.dabloons:/var/lib/dabloons
+Environment=DABLOONS_HOME=/var/lib/dabloons
+# Its credentials/: owned by root inside the container, so the agent (your
+# user) cannot read them. :U hands the directory to that root.
+Volume=%h/.dabloons/credentials:/var/lib/dabloons/credentials:U
 # EDIT: a static hledger 1.52+ on the host.
 Volume=%h/.local/bin/hledger:/usr/local/bin/hledger:ro
 Environment=DABLOONS_HLEDGER=/usr/local/bin/hledger
@@ -50,7 +50,7 @@ Environment=DABLOONS_APNS_KEY_PATH=/run/secrets/dabloons-apns-key
 
 Environment=HOME=/tmp
 Environment="GIT_AUTHOR_NAME=dabloons agent"
-Exec=node src/cli.ts serve --ledger /ledger --agent-md /ledger/agent.md --port 8000
+Exec=node src/cli.ts serve --ledger /ledger --port 8000
 HealthCmd=curl -sf http://localhost:8000/v1/health
 HealthInterval=30s
 HealthStartPeriod=15s

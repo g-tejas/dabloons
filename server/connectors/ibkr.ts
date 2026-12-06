@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 
-import type { Connector } from "../src/connectors.ts";
+import type { Connector } from "dabloons/connector";
 
 const BASE = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService";
 /** Report sections whose rows are things that happened (the rest are summaries). */

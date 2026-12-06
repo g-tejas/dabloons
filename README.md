@@ -34,13 +34,13 @@ thing that writes them. It does five things:
    directory. It edits the journals directly; transactions it adds or edits land as
    pending (`!`) until you confirm them in the app. The app's AI tab is one chat with it.
    Conversations are durable: a run survives a restart or a dropped request.
-   Its instructions are one markdown file that lives with your ledger, not in
-   this repo (`--agent-md`, default `agent.md` next to the journal). The first
-   start copies `agent.example.md`: the general rules (conventions, pending
-   `!`, reconciling, amortizing), then your own under "This ledger" (accounts,
-   payees, habits) and the agent's work in progress under "Open items". It is
-   the agent's memory between runs; you read and edit it in the app.
-4. **Runs the connectors** (`server/connectors/`): each fetches what is new
+   Its instructions are one markdown file in your dabloons home,
+   `~/.dabloons/agent.md` (below). The first start copies `agent.example.md`:
+   the general rules (conventions, pending `!`, reconciling, amortizing), then
+   your own under "This ledger" (accounts, payees, habits) and the agent's work
+   in progress under "Open items". It is the agent's memory between runs; you
+   read and edit it in the app.
+4. **Runs the connectors** (`~/.dabloons/connectors/`): each fetches what is new
    from one source and the agent books it as pending transactions. Fastmail
    (new mail, pushed within seconds) and Interactive Brokers (the daily Flex
    report) come with it; **ask the agent in the chat for another source and it
@@ -67,7 +67,7 @@ The server never touches git; committing the journals is up to your ledger repo
   - `src/journal.ts` — edits without AI (confirming a pending transaction).
   - `src/push.ts` — APNs.
   - `src/main.ts` — HTTP routes, auth, startup.
-- `agent.example.md` — the template for the agent's instructions.
+- `agent.example.md` — the template for the agent's instructions (copied to `~/.dabloons/agent.md`).
 - `ios/` — the Expo/React Native app.
 - `deploy/` — running it as a rootless Podman quadlet (see `deploy/README.md`).
 - `dabloons` — the command (`serve`, `pair`, `devices`, `revoke`, `init`).
@@ -106,9 +106,13 @@ are answered and sends them again after a reconnect.
 
 ## Connectors
 
-One file per connector in `server/connectors/` (the file name is its name),
-loaded at startup and again whenever a file changes. Built-in or written by the
-agent, they are the same thing. A connector only knows its source: the
+One file per connector in `~/.dabloons/connectors/` (the file name is its
+name), loaded at startup and again whenever a file changes. There is only one
+kind: the first start copies in the ones that come with dabloons
+(`server/connectors/`: Fastmail, Interactive Brokers), and from then on they
+are yours, like the ones the agent writes; updating dabloons never touches
+them. A connector imports the server's packages and types
+(`import type { Connector } from "dabloons/connector"`) wherever it lives. A connector only knows its source: the
 credentials it needs (`credentials`, which the app shows as fields), when to
 look (`everyMinutes`, a `watch` push), what is new (`fetch`, `key`, `filter`),
 and how the agent should see it (`instructions`, `context`, `render`).
@@ -119,7 +123,7 @@ agent tools and a prompt line in every conversation (`agent`), or a whole
 pi-durable extension. `server/connectors/README.md` is the guide (the agent
 reads it before writing one); the agent tests a connector with
 `connector_test` (a dry run) and sees all of them with `connectors_status`.
-State: `<data>/connectors/<name>/`.
+State: `~/.dabloons/data/connectors/<name>/`.
 
 ## Credentials
 
@@ -152,13 +156,24 @@ the agent runs as the same user as the server and could read the file.
 ## Options
 
 `./dabloons serve` takes `--ledger` (a journal, or a directory with
-`.hledger.journal`; `DABLOONS_JOURNAL`), `--agent-md` (`DABLOONS_AGENT_MD`,
-default `agent.md` next to the journal), `--url` (`DABLOONS_PUBLIC_URL`),
-`--port` (`PORT`, default 8000), `--host` (`HOST`, default 0.0.0.0), `--name`
-(`DABLOONS_NAME`, default the host name) and `--data` (`DABLOONS_DATA_DIR`,
-default `~/.local/share/dabloons`). Also: `DABLOONS_CREDENTIALS_DIR` (default
-`<data>/credentials`), `DABLOONS_CONNECTORS_DIR` (default `server/connectors`),
-`DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,
+`.hledger.journal`; `DABLOONS_JOURNAL`), `--url` (`DABLOONS_PUBLIC_URL`),
+`--port` (`PORT`, default 8000), `--host` (`HOST`, default 0.0.0.0) and
+`--name` (`DABLOONS_NAME`, default the host name).
+
+Everything of yours that is not the ledger lives in one home directory, like
+`~/.pi` for pi: `--home` (`DABLOONS_HOME`), default `~/.dabloons`.
+
+```
+~/.dabloons/
+├─ agent.md       the agent's instructions and memory   --agent-md, DABLOONS_AGENT_MD
+├─ connectors/    every connector, one .ts file each     --connectors, DABLOONS_CONNECTORS_DIR
+├─ data/          conversations, devices, connector state  --data, DABLOONS_DATA_DIR
+└─ credentials/   keys set in the app                    DABLOONS_CREDENTIALS_DIR
+```
+
+Each can live elsewhere on its own, e.g. `agent.md` and `connectors/` in your
+ledger's git repo to version them. A missing `agent.md` or `connectors/` starts
+as a copy of the examples here. Also: `DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,
 `DABLOONS_APNS_KEY_ID`, `DABLOONS_APNS_TEAM_ID`, `DABLOONS_APNS_TOPIC` for push.
 For development: `cd server && npm ci && npm run typecheck`; point
 `--ledger` at a copy of your journals, since the agent writes to it.

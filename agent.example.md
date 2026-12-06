@@ -41,9 +41,9 @@ sections at the end:
   amount and accounts). Tag each charge of one on its header line
   (`; subscription:<id>`). A new recurring charge: ask the user whether it is a
   subscription, and if so add a rule. A price change: update the rule's amount.
-  When one ends (the user says so, or its charge is a week overdue and the user
-  confirms), add `to YYYY-MM-DD` (the charge that never came); never delete a
-  rule.
+  The rules are the active subscriptions only: when one ends (the user says so,
+  or its charge is a week overdue and the user confirms), remove its rule; its
+  past charges keep their tag.
 - Never add source or ID tags (`mail: <id>`, statement or import IDs). Tags are
   for meaning the user uses, like `travel:` and `subscription:`.
 - Comments are rare: most transactions have none. Add one only for:

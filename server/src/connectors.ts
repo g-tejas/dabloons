@@ -19,7 +19,7 @@
  *
  * State lives in <data>/connectors/<name>/state.json (cursor, queue, the run in
  * flight, recent keys). A run in flight survives a restart. What the agent
- * needs to remember between runs it keeps in its instructions file (agent.md).
+ * needs to remember between runs it keeps in its instructions file (--agent-md).
  *
  * Connectors also extend the agent (`agent`): tools and a prompt section in
  * every conversation, the chat included, or a whole pi-durable extension.

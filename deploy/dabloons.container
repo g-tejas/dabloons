@@ -50,7 +50,7 @@ Environment=DABLOONS_APNS_KEY_PATH=/run/secrets/dabloons-apns-key
 
 Environment=HOME=/tmp
 Environment="GIT_AUTHOR_NAME=dabloons agent"
-Exec=node src/cli.ts serve --ledger /ledger --port 8000
+Exec=node src/cli.ts serve --ledger /ledger --agent-md /ledger/agent.md --port 8000
 HealthCmd=curl -sf http://localhost:8000/v1/health
 HealthInterval=30s
 HealthStartPeriod=15s

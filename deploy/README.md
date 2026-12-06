@@ -81,5 +81,6 @@ curl -s https://<host>.<tailnet>.ts.net:8444/v1/health
 (`agent.sqlite`), the chat's conversation ID (`chat.json`), paired devices
 (`devices.json`: hashes of their tokens, APNs tokens), and
 `connectors/<name>/state.json`: each connector's cursor and queue. The agent's
-memory between runs is its instructions file, `server/agent.md`. `journalctl --user -u dabloons | grep '<connector>:'` shows each
+memory between runs is its instructions file, `agent.md` in the ledger
+(`--agent-md`). `journalctl --user -u dabloons | grep '<connector>:'` shows each
 fetch and agent run with its reply.

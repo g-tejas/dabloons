@@ -17,7 +17,8 @@ sections at the end:
   (`YYYY/YYYY-MM.journal`), included by a year file (`YYYY.journal`) that
   `.hledger.journal` includes. Put each transaction in the file for its date,
   and create the month (and year) file when it is new.
-- Price files (`prices-*.journal`, `P` directives) convert commodities;
+- Market prices are `P` lines in the month files, among that day's entries;
+  the connectors add them. They convert commodities;
   `hledger -f .hledger.journal bs -X "S$"` is net worth in S$.
 
 ## Conventions

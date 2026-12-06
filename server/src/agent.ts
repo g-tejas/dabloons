@@ -9,12 +9,12 @@
  * whose ID is kept in chat.json (pi-durable compacts it as it grows).
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
-import { createRegistry, defineExtension, defineTool, Harness, section, type Conversation, type Extension, type Registry } from "@earendil-works/pi-durable";
+import { createRegistry, defineExtension, defineTool, Harness, section, wrapTool, type Conversation, type Extension, type Registry, type ToolRegistration } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
@@ -24,6 +24,7 @@ import { num, obj, opt, str } from "@earendil-works/pi-schema";
 import { type Attachment, parseAttachmentNote } from "./attachments.ts";
 import type { CredentialStore } from "./credentials.ts";
 import { instructionsPath, readInstructions } from "./instructions.ts";
+import { withFileLock } from "./journal-lock.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import type { Notifier } from "./push.ts";
@@ -45,6 +46,7 @@ const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your w
 
 - Follow the ledger instructions below; that file (its path is given with them) is also your memory between runs. When the user gives you a lasting rule or preference ("from now on…", what a payee or account is for), add it under This ledger, short and in their words. Keep what is in progress (expected payments, receipts waiting for their bank alert, questions for the user) under Open items, and remove an item as soon as it is closed.
 - Transactions you add or edit are pending: mark them \`!\` (e.g. \`2026-11-29 ! Payee | note\`) so the user reviews them in the app, unless the user explicitly asks for them confirmed. Never remove a \`!\` unless the user explicitly tells you to. You may edit or remove any transaction when asked.
+- Change journal files only with the edit and write tools, never from the shell (sed, scripts): those take the file's lock, so your edits never clash with the app's or the connectors'.
 - After every change run \`hledger -f .hledger.journal check\` and fix what it reports. Never leave the journal failing.
 - Journal changes are committed and pushed automatically within a minute; do not commit or push yourself.
 - The user can attach photos and files to a message (a receipt, a statement). Each comes as an \`[attachment …]\` line with its path (saved outside the ledger; never copy it into the checkout); photos also come as images. Read the rest with your tools (pdftotext for a PDF).
@@ -148,9 +150,23 @@ export class Agent {
         return { output: [{ type: "text", text: delivered ? `Delivered to ${delivered} device(s).` : "No device received it." }] };
       },
     });
+    // The agent's file edits take the same per-file lock as the server's own writes (journal-lock.ts).
+    const lockedWrites = (CodingTools.tools ?? [])
+      .filter((tool) => tool.name === "edit" || tool.name === "write")
+      .map((tool) =>
+        wrapTool(tool as ToolRegistration, (base) => ({
+          ...base,
+          execute: (args, api, ctx) => {
+            const path = (args as { path?: unknown }).path;
+            if (typeof path !== "string") return base.execute(args, api, ctx);
+            return withFileLock(resolve(ledger.root, path), () => base.execute(args, api, ctx));
+          },
+        })),
+      );
     const LedgerExtension = defineExtension({
       name: "ledger",
       tools: [queryLedger, notify],
+      wraps: lockedWrites,
       sections: [
         section("preamble", () => PREAMBLE.replace("{currency}", readSettings().currency).replace("{settings}", settingsPath() || "(no settings file configured)"), { tag: false }),
         section("cwd", (input) => input.env?.cwd),

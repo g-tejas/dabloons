@@ -13,7 +13,9 @@ The server loads every file at startup and again as soon as one is saved, so a
 new or changed connector runs at once. It appears in the app under Settings →
 Connectors with a field for each credential it declares; it runs once every
 required credential is set. `fastmail.ts` (push + polling) and
-`ibkr.ts` (a daily report, agent tools) are complete examples.
+`ibkr.ts` (a daily report, agent tools, prices) are complete examples, and
+`yahoo.ts` is one that needs no agent at all: it only writes price files
+(`appendPrices` from `dabloons/connector`) and returns no items.
 
 ## The shape
 

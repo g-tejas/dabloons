@@ -23,13 +23,12 @@
  * → Reporting → Flex Queries).
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
 
 import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 
-import { readSettings, type Connector, type ConnectorContext } from "dabloons/connector";
+import { appendPrices, readSettings, type Connector, type ConnectorContext, type Price } from "dabloons/connector";
 
 const BASE = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService";
 /** Report sections whose rows are things that happened (the rest are summaries). */
@@ -92,44 +91,21 @@ function rows(report: string, types: Set<string>): IbkrRow[] {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** The last `P` date in a price file ("" if none). */
-function lastPriceDate(file: string): string {
-  let last = "";
-  for (const match of readFileSync(file, "utf8").matchAll(/^P\s+(\d{4}-\d{2}-\d{2})/gm)) if (match[1]! > last) last = match[1]!;
-  return last;
-}
-
 /** Append IBKR's daily closing prices and exchange rates to the ledger's price files. */
 function writePrices(report: string, ctx: ConnectorContext): void {
-  const root = ctx.ledger.root;
   const home = readSettings().currency;
-  const files = readdirSync(root);
-  const prices = new Map<string, { date: string; line: string }[]>();
-  const add = (file: string, date: string, line: string) => {
-    const list = prices.get(file) ?? [];
-    if (!list.some((entry) => entry.date === date)) list.push({ date, line });
-    prices.set(file, list);
-  };
+  const files = readdirSync(ctx.ledger.root);
+  const prices = new Map<string, Price[]>();
+  const add = (file: string, price: Price) => prices.set(file, [...(prices.get(file) ?? []), price]);
   for (const row of rows(report, new Set(["PriorPeriodPosition"]))) {
     const get = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(row.xml)?.[1];
     const [symbol, currency, price, rate] = [get("symbol"), get("currency"), get("price"), get("fxRateToBase")];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !symbol || !currency || !price) continue;
-    add(`prices-${symbol.toLowerCase()}.journal`, row.date, `P ${row.date} 00:00:00 ${symbol} ${price} ${currency}`);
+    if (!symbol || !currency || !price) continue;
+    add(`prices-${symbol.toLowerCase()}.journal`, { date: row.date, commodity: symbol, price, quote: currency });
     const fx = files.find((name) => name.startsWith(`prices-${currency.toLowerCase()}-`) && name.endsWith(".journal"));
-    if (rate && Number(rate) !== 1 && fx) add(fx, row.date, `P ${row.date} 00:00:00 ${currency} ${rate} ${home}`);
+    if (rate && Number(rate) !== 1 && fx) add(fx, { date: row.date, commodity: currency, price: rate, quote: home });
   }
-  for (const [file, entries] of prices) {
-    const path = join(root, file);
-    if (!existsSync(path)) {
-      ctx.log.warn(`no ${file} in the ledger for IBKR's prices; create it and include it in the journal to have them`);
-      continue;
-    }
-    const last = lastPriceDate(path);
-    const fresh = entries.filter((entry) => entry.date > last).sort((a, b) => a.date.localeCompare(b.date));
-    if (!fresh.length) continue;
-    appendFileSync(path, fresh.map((entry) => `${entry.line}\n`).join(""));
-    ctx.log.info(`${file}: ${fresh.length} price(s) from IBKR, through ${fresh.at(-1)!.date}`);
-  }
+  for (const [file, list] of prices) appendPrices(ctx, file, list);
 }
 
 let lastReport = "";

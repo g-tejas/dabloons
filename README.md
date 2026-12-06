@@ -109,7 +109,7 @@ are answered and sends them again after a reconnect.
 One file per connector in `~/.dabloons/connectors/` (the file name is its
 name), loaded at startup and again whenever a file changes. There is only one
 kind: the first start copies in the ones that come with dabloons
-(`server/connectors/`: Fastmail, Interactive Brokers), and from then on they
+(`server/connectors/`: Fastmail, Interactive Brokers, Yahoo Finance prices), and from then on they
 are yours, like the ones the agent writes; updating dabloons never touches
 them. A connector imports the server's packages and types
 (`import type { Connector } from "dabloons/connector"`) wherever it lives. A connector only knows its source: the

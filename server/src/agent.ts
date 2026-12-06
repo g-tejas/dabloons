@@ -131,7 +131,7 @@ export class Agent {
       name: "query_ledger",
       description:
         "Run one read-only SQLite query on the ledger database (built from the journals within seconds of any change). " +
-        "Tables: transactions, transaction_postings, postings, balances_daily, accounts, holdings, prices, meta; amounts in the home currency (meta currency). " +
+        "Tables: transactions, transaction_postings, postings, balances_daily, accounts, holdings, prices, subscriptions, meta; amounts in the home currency (meta currency). " +
         "SELECT sql FROM sqlite_master shows the schema with comments.",
       parameters: obj({ sql: str(), limit: opt(num()) }),
       execute: async (args) => {

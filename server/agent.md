@@ -1,8 +1,14 @@
 # How to keep the ledger
 
 The dabloons ledger agent's instructions: plain-text double-entry bookkeeping
-with hledger. Add your own rules (your accounts, payees, habits) to this file,
-e.g. under a "This ledger" heading at the end; they are your local changes.
+with hledger. This file is also the agent's memory between runs, kept in two
+sections at the end (local changes, not part of dabloons):
+
+- **This ledger**: lasting rules and facts (accounts and cards, what a payee
+  is, habits). The user's word goes here as they said it.
+- **Open items**: what is in progress (receipts waiting for their bank alert,
+  payments and bills to expect, questions for the user). Keep it short and
+  current, and remove what is done.
 
 ## Layout
 

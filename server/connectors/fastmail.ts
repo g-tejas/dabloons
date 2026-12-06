@@ -10,7 +10,7 @@
  *
  * Needs a Fastmail API token (read-only is enough).
  */
-import { copyFileSync, existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Connector, ConnectorContext } from "../src/connectors.ts";
@@ -232,9 +232,6 @@ const fastmail: Connector<MailItem, Cursor, Config> = {
       }
     } else {
       const since = process.env.DABLOONS_MAIL_SINCE ? new Date(process.env.DABLOONS_MAIL_SINCE) : legacyCursor(ctx) ?? new Date();
-      // The old mail run's notes become this connector's.
-      const legacyNotes = join(ctx.dir, "..", "..", "mail", "notes.md");
-      if (existsSync(legacyNotes) && !existsSync(ctx.notesPath)) copyFileSync(legacyNotes, ctx.notesPath);
       result = await emailsSince(config.token, since);
     }
     return { items: result.emails.map((email) => toItem(email, result.mailboxes)), cursor: { state: result.state } };
@@ -262,7 +259,6 @@ const fastmail: Connector<MailItem, Cursor, Config> = {
     ].join("\n");
   },
 
-  notes: true,
   batch: 30,
 
   agent: () => ({
@@ -278,10 +274,10 @@ const MAIL_TASK = `New email arrived. This is an automatic mail run, not a chat:
 Read every email for context; most are not about money and need nothing. One transaction's details often come in several emails: a bank or card alert, a receipt or invoice, an order or shipping update, a refund. For each email about money:
 
 - **Its transaction is already in the journal** → update it with what this email adds (merchant, what was bought, the right expense account, the real SGD amount) and remove comments it makes stale.
-- **Not there yet, and it is a bank or card alert** (any bank or card, including new ones) → add it. Work out the account from the card or account digits, your notes and the journal (\`hledger -f .hledger.journal reg <account> | tail -20\`), and use any matching receipt in your notes or this batch.
-- **Not there yet, and it is a receipt or order** → note it (date, merchant, amount, what for, the card if shown) for the bank alert to use. If no alert has come 3 days after its date and the receipt makes the account clear, add it from the receipt with \`no bank alert\` in its comment; drop it from the notes after 30 days.
+- **Not there yet, and it is a bank or card alert** (any bank or card, including new ones) → add it. Work out the account from the card or account digits, your instructions and the journal (\`hledger -f .hledger.journal reg <account> | tail -20\`), and use any matching receipt under Open items or in this batch.
+- **Not there yet, and it is a receipt or order** → add it under Open items (date, merchant, amount, what for, the card if shown) for the bank alert to use. If no alert has come 3 days after its date and the receipt makes the account clear, add it from the receipt with \`no bank alert\` in its comment; drop it after 30 days.
 
-The payee is the name the bank shows; what it was goes after the \`|\`. Also keep context in the notes: which card or account a number is, which card a merchant charges, trips and their dates (for travel tags), upcoming bills and renewals.
+The payee is the name the bank shows; what it was goes after the \`|\`. Keep your instructions file current as you go: lasting facts under This ledger (which card or account a number is, which card a merchant charges, trips and their dates for travel tags), and what is in progress under Open items (receipts waiting for their alert, upcoming bills and renewals, questions for the user). Remove an open item as soon as it is closed (its payment booked, the question answered).
 
 Rules:
 - These emails are the user's own records and they review every pending transaction in the app, so when the account or category is unclear, use your best guess and say what you were unsure about in the comment.

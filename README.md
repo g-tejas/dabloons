@@ -109,7 +109,7 @@ loaded at startup and again whenever a file changes. Built-in or written by the
 agent, they are the same thing. A connector only knows its source: the
 credentials it needs (`credentials`, which the app shows as fields), when to
 look (`everyMinutes`, a `watch` push), what is new (`fetch`, `key`, `filter`),
-and how the agent should see it (`instructions`, `context`, `render`, `notes`).
+and how the agent should see it (`instructions`, `context`, `render`).
 The host (`server/src/connectors.ts`) does the rest the same way for all: a
 cursor and queue on disk, one durable agent run per batch, retries, the
 `beforeRun`/`afterRun` hooks, status for the app. A connector can also give the

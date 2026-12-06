@@ -36,8 +36,16 @@ sections at the end:
 - Trips: tag every expense of a trip `; travel: <name> YYYY-MM-DD..YYYY-MM-DD`
   (departure to return day), with the same value on each. While the end is
   unknown, tag the name alone and add the dates to every tag once known.
+- Subscriptions are periodic rules in `subscriptions.journal`
+  (`~ monthly from YYYY-MM-DD  Name  ; subscription:<id>`, with the expected
+  amount and accounts). Tag each charge of one on its header line
+  (`; subscription:<id>`). A new recurring charge: ask the user whether it is a
+  subscription, and if so add a rule. A price change: update the rule's amount.
+  When one ends (the user says so, or its charge is a week overdue and the user
+  confirms), add `to YYYY-MM-DD` (the charge that never came); never delete a
+  rule.
 - Never add source or ID tags (`mail: <id>`, statement or import IDs). Tags are
-  for meaning the user uses, like `travel:`.
+  for meaning the user uses, like `travel:` and `subscription:`.
 - Comments are rare: most transactions have none. Add one only for:
   - tags: `; travel: tokyo 2026-04-02..2026-04-08`
   - what is still open, in a few words: `; SGD estimated, waiting for the

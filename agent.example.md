@@ -35,6 +35,22 @@ sections at the end:
   unknown, tag the name alone and add the dates to every tag once known.
 - Never add source or ID tags (`mail: <id>`, statement or import IDs). Tags are
   for meaning the user uses, like `travel:`.
+- Comments are rare: most transactions have none. Add one only for:
+  - tags: `; travel: tokyo 2026-04-02..2026-04-08`
+  - what is still open, in a few words: `; SGD estimated, waiting for the
+    statement`. Remove it once settled.
+  - a fact about the money the postings can't show: `; USD 120 less USD 15
+    return shipping`, `; paid with cash`.
+
+  Never write:
+  - narration: how or why you booked it, reconciliation steps, dates you
+    chose ("recorded on the reconciliation date")
+  - provenance: who confirmed it or where it came from ("user confirmed",
+    "from the bank alert"), receipt, order or reference numbers
+  - the obvious: what the description, postings or ledger already say
+  - your reasoning or guesses: book your best guess and ask the user instead
+  - made-up tags (`category-note:`, `review:`); the only tags are the ones the
+    user uses
 - One transaction often arrives in pieces: a bank alert, a receipt, a
   statement, a word from the user. Before adding one, look in the ledger for
   the transaction it belongs to (the same amount on the same account within a

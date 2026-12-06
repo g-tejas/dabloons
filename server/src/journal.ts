@@ -47,9 +47,10 @@ async function editJournal(ledger: Ledger, file: string, change: (lines: string[
 
 /**
  * Approve a pending (`!`) transaction: remove the `!` from its header line.
- * `revision` must match the transaction as the client saw it.
+ * `revision` must match the transaction as the client saw it. Returns the
+ * approved header line and where it is, for the log.
  */
-export function approveTransaction(ledger: Ledger, id: string, revision: string): Promise<void> {
+export function approveTransaction(ledger: Ledger, id: string, revision: string): Promise<{ header: string; file: string; line: number }> {
   return serialized(async () => {
     const snapshot = await ledger.current();
     if (!snapshot) throw new EditError("The ledger has not been built yet", 503);
@@ -63,15 +64,17 @@ export function approveTransaction(ledger: Ledger, id: string, revision: string)
     if (!row) throw new EditError(`No transaction ${id}`, 404);
     if (row.revision !== revision) throw new EditError("The transaction changed since it was loaded; refresh and try again", 409);
     if (row.mark !== "!") throw new EditError("The transaction is not pending", 409);
+    let approved = "";
     await editJournal(ledger, row.source_file, (lines) => {
       const index = row.source_line - 1;
       const header = lines[index] ?? "";
       // DATE[=DATE2] ! ...  ->  DATE[=DATE2] ...
-      const approved = header.replace(/^(\S+)\s+!\s*/, "$1 ");
+      approved = header.replace(/^(\S+)\s+!\s*/, "$1 ");
       if (approved === header) throw new EditError(`Could not find the pending mark on line ${row.source_line} of ${row.source_file}`, 409);
       lines[index] = approved;
       return lines;
     });
     await ledger.current();
+    return { header: approved.trim(), file: row.source_file, line: row.source_line };
   });
 }

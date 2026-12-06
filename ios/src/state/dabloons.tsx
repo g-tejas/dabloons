@@ -17,10 +17,12 @@ import {
   loadExpenseSummary,
   loadHomeStats,
   loadPendingSummary,
+  loadSubscriptions,
   loadTransactions,
   loadVerifiedDates,
   openCachedLedger,
   type SQLiteDatabase,
+  type Subscription,
 } from '@/lib/ledger-db';
 import { today } from '@/lib/format';
 import { toAccountOptions, type AccountOption, type LedgerPoint } from '@/lib/ledger';
@@ -52,6 +54,8 @@ type LedgerData = {
   totals: BalanceTotals;
   /** Home: the last 30 days of spending, net worth inputs, savings rate. */
   home: HomeStats;
+  /** The active subscriptions, most expensive first. */
+  subscriptions: Subscription[];
 };
 
 type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
@@ -99,7 +103,7 @@ const DabloonsContext = createContext<DabloonsState | null>(null);
 /** Every query the screens and widgets need, run once per ledger version. */
 async function readLedger(ledger: Ledger) {
   const { db, meta } = ledger;
-  const [transactions, accounts, verifiedDates, dayStats, totals, expenses, pending, home, ...series] =
+  const [transactions, accounts, verifiedDates, dayStats, totals, expenses, pending, home, subscriptions, ...series] =
     await Promise.all([
       loadTransactions(db),
       loadAccounts(db),
@@ -109,6 +113,7 @@ async function readLedger(ledger: Ledger) {
       loadExpenseSummary(db, today()),
       loadPendingSummary(db),
       loadHomeStats(db, today()),
+      loadSubscriptions(db),
       ...VIEWS.map((view) => loadBalanceSeries(db, view)),
     ]);
   const data: LedgerData = {
@@ -125,6 +130,7 @@ async function readLedger(ledger: Ledger) {
     dayStats,
     totals,
     home,
+    subscriptions,
   };
   return { data, expenses, pending };
 }
@@ -271,6 +277,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       dayStats: data?.dayStats || EMPTY_DAY_STATS,
       totals: data?.totals || EMPTY_TOTALS,
       home: data?.home || null,
+      subscriptions: data?.subscriptions || [],
       loading,
       refreshing,
       online,

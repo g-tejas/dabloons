@@ -11,7 +11,9 @@ import { tabBarController } from '@/components/compact-tab-controller';
 import { SpendingBars } from '@/components/home/spending-bars';
 import { SpendingDonut } from '@/components/home/spending-donut';
 import { AppColors } from '@/constants/theme';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, today } from '@/lib/format';
+import type { Subscription } from '@/lib/ledger-db';
+import { chargeValue, dueLabel, isEstimate, money, seriesColor } from '@/lib/subscriptions';
 import type { ServerAlert } from '@/lib/protocol';
 import type { LedgerPoint } from '@/lib/ledger';
 import { useDabloons } from '@/state/dabloons';
@@ -24,7 +26,7 @@ import { homeCurrency } from '@/lib/settings';
  */
 export default function HomeScreen() {
   const { scrollRef, onScroll } = tabBarController.useCollapsingScroll('home');
-  const { home, totals, balanceSeries, refreshing, online, error, alerts, refresh } = useDabloons();
+  const { home, totals, balanceSeries, refreshing, online, error, alerts, subscriptions, refresh } = useDabloons();
   const [selected, setSelected] = useState<number | null>(null);
 
   const netWorth = useMemo(() => {
@@ -103,6 +105,8 @@ export default function HomeScreen() {
                 </Pressable>
                 <SavingsCard income={home.income} spent={home.spent} />
               </View>
+
+              {subscriptions.length ? <SubscriptionsCard subscriptions={subscriptions} /> : null}
 
               <Section subtitle="Last 30 days" title="Biggest expenses">
                 <View style={styles.card}>
@@ -208,6 +212,49 @@ function SavingsCard({ income, spent }: { income: number; spent: number }) {
         />
       </View>
     </View>
+  );
+}
+
+/** What the active subscriptions cost a month, and the next one to charge; opens Subscriptions. */
+function SubscriptionsCard({ subscriptions }: { subscriptions: Subscription[] }) {
+  const now = today();
+  const monthly = subscriptions.reduce((sum, s) => sum + (s.monthlyValue ?? 0), 0);
+  const missed = subscriptions.filter((s) => s.status === 'missed').length;
+  const next = subscriptions
+    .filter((s) => s.status !== 'missed' && s.nextDue && s.nextDue >= now)
+    .sort((a, b) => a.nextDue!.localeCompare(b.nextDue!))[0];
+  const caption = missed
+    ? `${missed === 1 ? '1 charge' : `${missed} charges`} missed`
+    : next
+      ? `Next · ${next.name} ${money(chargeValue(next), isEstimate(next))} ${dueLabel(next.nextDue!, now).toLowerCase()}`
+      : `${subscriptions.length} active`;
+  return (
+    <Pressable
+      accessibilityHint="Opens Subscriptions"
+      accessibilityLabel={`Subscriptions, ${formatMoney(monthly)} a month. ${caption}`}
+      accessibilityRole="button"
+      onPress={() => router.push('/subscriptions')}
+      style={({ pressed }) => [styles.card, styles.subscriptions, pressed && styles.pressed]}>
+      <View style={styles.subscriptionsTop}>
+        <Text style={styles.cardLabel}>Subscriptions</Text>
+        <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={15} />
+      </View>
+      <View style={styles.subscriptionsValueRow}>
+        <Text style={styles.cardValue}>{formatMoney(monthly)}</Text>
+        <Text style={styles.subscriptionsUnit}>/mo</Text>
+      </View>
+      <View style={styles.subscriptionsShare}>
+        {subscriptions.map((subscription, index) => (
+          <View
+            key={subscription.id}
+            style={{ backgroundColor: seriesColor(index), borderRadius: 2, flex: Math.max((subscription.monthlyValue ?? 0) / Math.max(monthly, 0.01), 0.012) }}
+          />
+        ))}
+      </View>
+      <Text numberOfLines={1} style={[styles.cardCaption, missed > 0 && { color: AppColors.warning }]}>
+        {caption}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -343,6 +390,11 @@ const styles = StyleSheet.create({
   cardLabel: { color: AppColors.textSecondary, fontSize: 13, fontWeight: '600' },
   cardValue: { color: AppColors.text, fontSize: 24, fontVariant: ['tabular-nums'], fontWeight: '700', letterSpacing: -0.6, marginTop: 8 },
   cardCaption: { color: AppColors.textTertiary, fontSize: 12, lineHeight: 16, marginTop: 4 },
+  subscriptions: { gap: 0 },
+  subscriptionsTop: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  subscriptionsValueRow: { alignItems: 'baseline', flexDirection: 'row', gap: 3 },
+  subscriptionsUnit: { color: AppColors.textTertiary, fontSize: 15, fontWeight: '600' },
+  subscriptionsShare: { borderRadius: 3, flexDirection: 'row', gap: 2, height: 6, marginBottom: 6, marginTop: 14, overflow: 'hidden' },
   spark: { marginTop: 12 },
   rateTrack: { backgroundColor: AppColors.surfaceMuted, borderRadius: 4, height: 6, marginTop: 'auto', overflow: 'hidden' },
   rateFill: { borderRadius: 4, height: '100%' },

@@ -477,3 +477,74 @@ export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<
     spent: savings?.spent ?? 0,
   };
 }
+
+/**
+ * An active subscription: a periodic rule tagged `subscription:<id>` in the
+ * ledger (the server's `subscriptions` table), with what its real charges say.
+ */
+export type Subscription = {
+  id: string;
+  name: string;
+  /** The rule as written: `monthly from 2026-05-12`. */
+  period: string;
+  account: string;
+  /** The expected charge as written (`CAD 9.19`) and its commodity. */
+  amountText: string | null;
+  commodity: string | null;
+  start: string | null;
+  intervalDays: number | null;
+  charges: number;
+  firstCharge: string | null;
+  lastCharge: string | null;
+  /** Home-currency cost of the last charge, and of all of them. */
+  lastValue: number | null;
+  totalValue: number | null;
+  /** Cost per month in the home currency (a yearly one's twelfth). */
+  monthlyValue: number | null;
+  nextDue: string | null;
+  status: 'live' | 'missed' | 'ended';
+};
+
+export type SubscriptionCharge = { id: string; date: string; description: string; value: number | null };
+
+/** The active subscriptions, most expensive first; none from a server older than the table. */
+export async function loadSubscriptions(db: SQLiteDatabase): Promise<Subscription[]> {
+  const table = await db.getFirstAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'subscriptions'");
+  if (!table) return [];
+  const rows = await db.getAllAsync<{
+    id: string; name: string; period: string; account: string; amount_text: string | null; commodity: string | null;
+    start: string | null; interval_days: number | null; charges: number; first_charge: string | null; last_charge: string | null;
+    last_value: number | null; total_value: number | null; monthly_value: number | null; next_due: string | null; status: string;
+  }>(`SELECT * FROM subscriptions WHERE status <> 'ended' ORDER BY coalesce(monthly_value, 0) DESC, name`);
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    period: row.period,
+    account: row.account,
+    amountText: row.amount_text,
+    commodity: row.commodity,
+    start: row.start,
+    intervalDays: row.interval_days,
+    charges: row.charges,
+    firstCharge: row.first_charge,
+    lastCharge: row.last_charge,
+    lastValue: row.last_value,
+    totalValue: row.total_value,
+    monthlyValue: row.monthly_value,
+    nextDue: row.next_due,
+    status: row.status === 'missed' ? 'missed' : 'live',
+  }));
+}
+
+/** Every charge of a subscription (transactions tagged with its id), newest first, at their cost on its account. */
+export async function loadSubscriptionCharges(db: SQLiteDatabase, subscription: Subscription): Promise<SubscriptionCharge[]> {
+  return db.getAllAsync<SubscriptionCharge>(
+    `SELECT t.id, t.date, CASE WHEN t.note <> '' THEN t.note ELSE t.payee END AS description,
+            coalesce(sum(tp.value) FILTER (WHERE tp.account = ?2), sum(tp.value) FILTER (WHERE tp.value > 0)) AS value
+     FROM transactions t JOIN transaction_postings tp ON tp.txn_id = t.id
+     WHERE json_extract(t.tags, '$.subscription') = ?1
+     GROUP BY t.id ORDER BY t.date DESC`,
+    subscription.id,
+    subscription.account,
+  );
+}

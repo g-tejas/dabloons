@@ -1,9 +1,13 @@
 # Connectors
 
-Each `.ts` file here is one connector: a source of outside data (email, a
-brokerage, a bank's API, ...) whose new items the ledger agent turns into
-pending (`!`) transactions. The file name is the connector's name
-(`fastmail.ts` → `fastmail`). Files starting with `_` or `.` are ignored.
+A connector is one `.ts` file in the connectors directory
+(`~/.dabloons/connectors/` unless the server was given another): a source of
+outside data (email, a brokerage, a bank's API, ...) whose new items the ledger
+agent turns into pending (`!`) transactions. The file name is the connector's
+name (`fastmail.ts` → `fastmail`). Files starting with `_` or `.` are ignored.
+The files next to this guide are the ones that come with dabloons; the first
+start copies them into the connectors directory, and from then on those copies
+are the user's like any other.
 
 The server loads every file at startup and again as soon as one is saved, so a
 new or changed connector runs at once. It appears in the app under Settings →
@@ -14,7 +18,7 @@ required credential is set. `fastmail.ts` (push + polling) and
 ## The shape
 
 ```ts
-import type { Connector } from "../src/connectors.ts";
+import type { Connector } from "dabloons/connector";
 
 type Config = { token: string };
 type Cursor = { since: string };
@@ -76,7 +80,8 @@ export default example;
 
 - Node built-ins and `fetch` only; the server's own packages
   (`@earendil-works/pi-durable`, `@earendil-works/pi-schema`) for agent tools.
-  No new npm packages.
+  No new npm packages. Bare imports resolve from the server wherever the file is,
+  and `dabloons/connector` gives the types.
 - Read-only towards the source: fetch and read, never change anything there.
 - The first fetch (`cursor` undefined) should not pass on years of history:
   start from a recent date, or mark older items with a flag and drop them in

@@ -1,8 +1,11 @@
 {
-  "name": "dabloons-server",
+  "name": "dabloons",
   "private": true,
   "version": "0.3.0",
   "type": "module",
+  "exports": {
+    "./connector": "./src/connectors.ts"
+  },
   "description": "dabloons server: serves the ledger, speaks the dabloons protocol, runs the ledger agent and its connectors, sends push notifications.",
   "engines": {
     "node": ">=26"

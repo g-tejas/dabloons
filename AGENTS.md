@@ -45,7 +45,7 @@ This is the source of truth for agents working in this repository. Start here, i
 - `ios/src/lib/server.ts`, `ios/src/components/server-setup.tsx`, `ios/src/app/settings.tsx`, `ios/src/app/pair.tsx`: paired servers (tokens in the Keychain), pairing by QR code or by hand, the `dabloons://pair` link, Settings.
 - `ios/src/lib/api.ts`: HTTP to the active server (token header; a 401 means unpaired).
 - `ios/src/lib/notifications.ts`: the APNs token (sent in the protocol's hello) and notification-tap routing.
-- `server/connectors/`: one file per connector (built-in or written by the server's agent; no difference), loaded and hot-reloaded by `server/src/connectors.ts`; `server/connectors/README.md` is the guide. Credentials are declared there, set in the app (`ios/src/app/connector.tsx`), stored by `server/src/credentials.ts`.
+- `server/connectors/`: the connectors that come with dabloons, copied into the user's connectors directory (`~/.dabloons/connectors/`) on first start; the server loads and hot-reloads only that directory (`server/src/connectors.ts`), where the agent writes new ones too. `server/connectors/README.md` is the guide. Credentials are declared there, set in the app (`ios/src/app/connector.tsx`), stored by `server/src/credentials.ts`.
 - `ios/src/widgets/`: Expo WidgetKit surfaces and the iOS-only ledger snapshot bridges. `DabloonsNetWorth` provides a semantic trend sparkline; `DabloonsExpenses` provides a 30-day comparison and 12-week spending heatmap; `DabloonsPendingReview` is a small square pending-reconciliation summary that deep-links into swipe review. All are configured through `expo-widgets` in `app.json`.
 - `ios/patches/`: tracked `patch-package` compatibility fixes. `npm ci` applies these automatically.
 - `ios/plugins/with-ios-27-scenes.js`: durable prebuild plugin that adds the
@@ -139,7 +139,7 @@ Point it at a copy of the journals: the agent writes to whatever `--ledger` name
 
 ```bash
 cd ~/Developer/dabloons
-./dabloons serve --ledger /tmp/ledger-copy --data /tmp/dabloons-data --url http://<this-mac>:8000
+./dabloons serve --ledger /tmp/ledger-copy --home /tmp/dabloons-home --url http://<this-mac>:8000
 ```
 
 Verify it before debugging the app:

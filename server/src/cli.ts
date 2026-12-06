@@ -1,12 +1,23 @@
 /**
  * The dabloons command (`./dabloons` at the repo root runs it).
  *
- *   dabloons serve --ledger PATH [--agent-md FILE] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME] [--data DIR]
+ *   dabloons serve --ledger PATH [--home DIR] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME]
  *       Run the server on an hledger journal (a file, or a directory with
  *       .hledger.journal). While no phone is paired it prints a QR code and
  *       a one-time code to pair one. --url is the address phones reach it at.
- *       --agent-md is the agent's instructions (default agent.md next to the
- *       journal; started from agent.example.md if missing).
+ *
+ * Everything that is yours and not the ledger lives in one home directory,
+ * ~/.dabloons unless --home (DABLOONS_HOME) says otherwise:
+ *
+ *   agent.md       the agent's instructions and memory (--agent-md, DABLOONS_AGENT_MD)
+ *   connectors/    every connector, one .ts file each (--connectors, DABLOONS_CONNECTORS_DIR)
+ *   data/          conversations, paired devices, connector state (--data, DABLOONS_DATA_DIR)
+ *   credentials/   keys set in the app (DABLOONS_CREDENTIALS_DIR)
+ *
+ * Each can be put elsewhere on its own. A missing agent.md or connectors/
+ * starts as a copy of the examples in this repo (agent.example.md,
+ * server/connectors/); after that they are yours, and updating dabloons never
+ * touches them.
  *   dabloons pair [--url URL]      another pairing code (valid 10 minutes)
  *   dabloons devices               paired devices
  *   dabloons revoke <id or name>   unpair a device
@@ -16,8 +27,7 @@
  */
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { DeviceRegistry } from "./devices.ts";
@@ -30,7 +40,9 @@ const { positionals, values } = parseArgs({
     port: { type: "string" },
     host: { type: "string" },
     ledger: { type: "string" },
+    home: { type: "string" },
     "agent-md": { type: "string" },
+    connectors: { type: "string" },
     data: { type: "string" },
     name: { type: "string" },
     help: { type: "boolean", short: "h" },
@@ -39,26 +51,31 @@ const { positionals, values } = parseArgs({
 const [command, ...rest] = positionals;
 const env = process.env;
 
-const dataDir = resolve(values.data ?? env.DABLOONS_DATA_DIR ?? join(homedir(), ".local", "share", "dabloons"));
+/** An absolute path, with a leading ~ for the home directory. */
+function expand(path: string): string {
+  return resolve(path.replace(/^~(?=\/|$)/, homedir()));
+}
+
+const home = expand(values.home ?? env.DABLOONS_HOME ?? "~/.dabloons");
+const dataDir = expand(values.data ?? env.DABLOONS_DATA_DIR ?? join(home, "data"));
 const url = (values.url ?? env.DABLOONS_PUBLIC_URL)?.replace(/\/+$/, "") || undefined;
 const devices = () => new DeviceRegistry(join(dataDir, "devices.json"));
 
-const USAGE = `dabloons serve --ledger PATH [--agent-md FILE] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME] [--data DIR]
+const USAGE = `dabloons serve --ledger PATH [--home DIR] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME]
 dabloons pair [--url URL]      pair another phone (QR code + one-time code)
 dabloons devices               paired phones
 dabloons revoke <id|name>      unpair a phone
-dabloons init DIR              start an empty ledger in DIR`;
+dabloons init DIR              start an empty ledger in DIR
+
+Your files (agent.md, connectors/, data/, credentials/) live in --home,
+default ~/.dabloons (DABLOONS_HOME); --agent-md, --connectors and --data move
+one of them elsewhere.`;
 
 const ago = (iso: string | null) => {
   if (!iso) return "never";
   const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
   return minutes < 60 ? `${minutes} min ago` : minutes < 2880 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`;
 };
-
-/** An absolute path, with a leading ~ for the home directory. */
-function expand(path: string): string {
-  return resolve(path.replace(/^~(?=\/|$)/, homedir()));
-}
 
 /** A journal file, or a directory holding .hledger.journal. */
 function journalPath(path: string): string {
@@ -86,10 +103,10 @@ switch (command) {
       url,
       name: values.name ?? env.DABLOONS_NAME ?? hostname(),
       journal,
-      agentMd: expand(values["agent-md"] ?? env.DABLOONS_AGENT_MD ?? join(dirname(journal), "agent.md")),
+      agentMd: expand(values["agent-md"] ?? env.DABLOONS_AGENT_MD ?? join(home, "agent.md")),
       dataDir,
-      credentialsDir: resolve(env.DABLOONS_CREDENTIALS_DIR ?? join(dataDir, "credentials")),
-      connectorsDir: resolve(env.DABLOONS_CONNECTORS_DIR ?? fileURLToPath(new URL("../connectors", import.meta.url))),
+      credentialsDir: expand(env.DABLOONS_CREDENTIALS_DIR ?? join(home, "credentials")),
+      connectorsDir: expand(values.connectors ?? env.DABLOONS_CONNECTORS_DIR ?? join(home, "connectors")),
       hledger: env.DABLOONS_HLEDGER,
       publish: env.DABLOONS_PUBLISH_SQLITE || undefined,
     });

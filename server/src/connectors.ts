@@ -1,8 +1,11 @@
 /**
  * Connectors: how outside data (email, brokerage reports, ...) reaches the
- * ledger. Every file in server/connectors/ is one connector (its file name is
- * its name), loaded at startup and again whenever the file changes, so the
- * agent can write new ones and they run at once. A connector only knows its
+ * ledger. Every .ts file in the connectors directory (<home>/connectors, by
+ * default ~/.dabloons/connectors) is one connector (its file name is its name),
+ * loaded at startup and again whenever the file changes, so the agent can write
+ * new ones and they run at once. There is no other kind: the ones that come
+ * with dabloons (server/connectors/ here) are only copied in when the directory
+ * is first made, and are the user's from then on. A connector only knows its
  * source: what credentials it needs, how to fetch what is new, and how the
  * agent should see it. The host (below) does everything else, the same way for
  * every connector:
@@ -24,11 +27,16 @@
  * Connectors also extend the agent (`agent`): tools and a prompt section in
  * every conversation, the chat included, or a whole pi-durable extension.
  *
+ * A connector imports packages (the agent's tool helpers) and the types here
+ * as if it were part of the server: bare imports from the connectors directory
+ * resolve from this package, wherever the directory is.
+ *
  * server/connectors/README.md is the guide for writing one.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
+import { isBuiltin, registerHooks } from "node:module";
 import { basename, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { section, type Extension, type ToolRegistration } from "@earendil-works/pi-durable";
 
@@ -360,7 +368,13 @@ export class ConnectorHost {
 
   /** Load every connector and watch the directory for new and changed files. */
   async start(): Promise<void> {
-    mkdirSync(this.dir, { recursive: true });
+    if (!existsSync(this.dir)) {
+      mkdirSync(this.dir, { recursive: true });
+      const examples = readdirSync(EXAMPLES_DIR).filter(isConnectorFile);
+      for (const file of examples) copyFileSync(join(EXAMPLES_DIR, file), join(this.dir, file));
+      log.info(`Started ${this.dir} with ${examples.join(", ")}`);
+    }
+    resolveFromServer(this.dir);
     for (const file of readdirSync(this.dir)) if (isConnectorFile(file)) await this.#load(file);
     this.#watcher = watch(this.dir, (_event, file) => {
       if (!file || !isConnectorFile(String(file))) return;
@@ -533,6 +547,25 @@ export class ConnectorError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/** The connectors that come with dabloons, and the guide (README.md) for writing one. */
+export const EXAMPLES_DIR = fileURLToPath(new URL("../connectors", import.meta.url));
+
+/**
+ * Bare imports (`@earendil-works/pi-durable`, `dabloons/connector`) from files
+ * in `dir` resolve as if from this package, so a connector anywhere on disk
+ * gets the server's packages without a node_modules of its own.
+ */
+function resolveFromServer(dir: string): void {
+  const prefix = pathToFileURL(dir).href + "/";
+  const server = new URL("../package.json", import.meta.url).href;
+  registerHooks({
+    resolve(specifier, context, next) {
+      const bare = !/^(\.|\/|[a-z]+:)/.test(specifier) && !isBuiltin(specifier);
+      return next(specifier, bare && context.parentURL?.startsWith(prefix) ? { ...context, parentURL: server } : context);
+    },
+  });
 }
 
 const isConnectorFile = (file: string) => file.endsWith(".ts") && !file.endsWith(".d.ts") && !file.startsWith(".") && !file.startsWith("_");

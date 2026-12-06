@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Connector, ConnectorContext } from "../src/connectors.ts";
+import type { Connector, ConnectorContext } from "dabloons/connector";
 
 const SESSION_URL = "https://api.fastmail.com/jmap/session";
 const SKIPPED_ROLES = new Set(["trash", "junk", "drafts", "sent"]);

@@ -7,10 +7,10 @@ and keeps the credentials from the agent.
 ```
 iPhone ──Tailscale──► https://<host>.<tailnet>.ts.net:8444   (tailscale serve)
                          └─► 127.0.0.1:8020 ─► dabloons container :8000
-                               ├─ /dabloons    = this checkout (the code; the agent adds connectors here)
-                               ├─ /ledger      = your ledger (the agent edits the journals)
-                               ├─ /data        = agent.sqlite, chat.json, devices.json, connectors/
-                               └─ /credentials = credentials.json (root-owned: the agent cannot read it)
+                               ├─ /dabloons         = this checkout (the code, read-only)
+                               ├─ /ledger           = your ledger (the agent edits the journals)
+                               └─ /var/lib/dabloons = ~/.dabloons: agent.md, connectors/, data/,
+                                    └─ credentials/   (root-owned: the agent cannot read it)
 ```
 
 The image holds only Node and the agent's tools; the code runs from the
@@ -26,7 +26,7 @@ podman build -t localhost/dabloons:latest ~/git/dabloons/server
 (cd ~/git/dabloons/server && npm ci --omit=dev --ignore-scripts)
 
 # 2. This host's settings (not secrets)
-mkdir -p ~/.config/dabloons ~/.local/share/dabloons/data ~/.local/share/dabloons/credentials
+mkdir -p ~/.config/dabloons ~/.dabloons/credentials
 cat > ~/.config/dabloons/server.env <<'ENV'
 DABLOONS_PUBLIC_URL=https://<host>.<tailnet>.ts.net:8444
 DABLOONS_NAME=<host>
@@ -77,10 +77,11 @@ dabloons devices; dabloons revoke <id|name>
 curl -s https://<host>.<tailnet>.ts.net:8444/v1/health
 ```
 
-`~/.local/share/dabloons/data` holds the agent's conversations
-(`agent.sqlite`), the chat's conversation ID (`chat.json`), paired devices
-(`devices.json`: hashes of their tokens, APNs tokens), and
-`connectors/<name>/state.json`: each connector's cursor and queue. The agent's
-memory between runs is its instructions file, `agent.md` in the ledger
-(`--agent-md`). `journalctl --user -u dabloons | grep '<connector>:'` shows each
+`~/.dabloons` is yours: `agent.md` (the agent's instructions and memory),
+`connectors/` (every connector), `data/` (the agent's conversations in
+`agent.sqlite`, the chat's ID in `chat.json`, paired devices in `devices.json`,
+each connector's cursor and queue in `connectors/<name>/state.json`) and
+`credentials/`. Updating dabloons never touches it. To keep `agent.md` or
+`connectors/` somewhere else (your ledger's repo, to version them), mount that
+path and set `DABLOONS_AGENT_MD` / `DABLOONS_CONNECTORS_DIR`. `journalctl --user -u dabloons | grep '<connector>:'` shows each
 fetch and agent run with its reply.

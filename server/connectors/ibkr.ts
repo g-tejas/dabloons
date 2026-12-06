@@ -11,15 +11,25 @@
  *
  * The agent also gets `ibkr_flex_report` for looking things up in the chat.
  *
+ * Prices: with Prior Period Positions in the query (Date, Symbol, Asset Class,
+ * Currency, Price, FX Rate To Base), every fetch also appends IBKR's closing
+ * prices to the ledger's price files, without the agent: `P` lines for each
+ * holding to prices-<symbol>.journal, and the currency's rate to the home
+ * currency to prices-<currency>-*.journal (e.g. prices-usd-sgd.journal). Only
+ * files that exist are written (the journal must include them), and only days
+ * after the last one already there.
+ *
  * Needs a Flex Web Service token and an Activity Flex query ID (Client Portal
  * → Reporting → Flex Queries).
  */
 import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 
-import type { Connector } from "dabloons/connector";
+import { readSettings, type Connector, type ConnectorContext } from "dabloons/connector";
 
 const BASE = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService";
 /** Report sections whose rows are things that happened (the rest are summaries). */
@@ -82,6 +92,46 @@ function rows(report: string, types: Set<string>): IbkrRow[] {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** The last `P` date in a price file ("" if none). */
+function lastPriceDate(file: string): string {
+  let last = "";
+  for (const match of readFileSync(file, "utf8").matchAll(/^P\s+(\d{4}-\d{2}-\d{2})/gm)) if (match[1]! > last) last = match[1]!;
+  return last;
+}
+
+/** Append IBKR's daily closing prices and exchange rates to the ledger's price files. */
+function writePrices(report: string, ctx: ConnectorContext): void {
+  const root = ctx.ledger.root;
+  const home = readSettings().currency;
+  const files = readdirSync(root);
+  const prices = new Map<string, { date: string; line: string }[]>();
+  const add = (file: string, date: string, line: string) => {
+    const list = prices.get(file) ?? [];
+    if (!list.some((entry) => entry.date === date)) list.push({ date, line });
+    prices.set(file, list);
+  };
+  for (const row of rows(report, new Set(["PriorPeriodPosition"]))) {
+    const get = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(row.xml)?.[1];
+    const [symbol, currency, price, rate] = [get("symbol"), get("currency"), get("price"), get("fxRateToBase")];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !symbol || !currency || !price) continue;
+    add(`prices-${symbol.toLowerCase()}.journal`, row.date, `P ${row.date} 00:00:00 ${symbol} ${price} ${currency}`);
+    const fx = files.find((name) => name.startsWith(`prices-${currency.toLowerCase()}-`) && name.endsWith(".journal"));
+    if (rate && Number(rate) !== 1 && fx) add(fx, row.date, `P ${row.date} 00:00:00 ${currency} ${rate} ${home}`);
+  }
+  for (const [file, entries] of prices) {
+    const path = join(root, file);
+    if (!existsSync(path)) {
+      ctx.log.warn(`no ${file} in the ledger for IBKR's prices; create it and include it in the journal to have them`);
+      continue;
+    }
+    const last = lastPriceDate(path);
+    const fresh = entries.filter((entry) => entry.date > last).sort((a, b) => a.date.localeCompare(b.date));
+    if (!fresh.length) continue;
+    appendFileSync(path, fresh.map((entry) => `${entry.line}\n`).join(""));
+    ctx.log.info(`${file}: ${fresh.length} price(s) from IBKR, through ${fresh.at(-1)!.date}`);
+  }
+}
+
 let lastReport = "";
 
 const ibkr: Connector<IbkrRow, Cursor, Config> = {
@@ -100,7 +150,7 @@ const ibkr: Connector<IbkrRow, Cursor, Config> = {
       key: "queryId",
       label: "Activity Flex query ID",
       env: "IBKR_FLEX_QUERY_ID",
-      help: "Client Portal → Reporting → Flex Queries: the ID of an Activity Flex query with Trades, Cash Transactions, Transfers, Corporate Actions, Open Positions and Cash Report.",
+      help: "Client Portal → Reporting → Flex Queries: the ID of an Activity Flex query with Trades, Cash Transactions, Transfers, Corporate Actions, Open Positions and Cash Report (and Prior Period Positions for daily prices).",
     },
   ],
   configure: (values) => ({ token: values.token!, queryId: values.queryId! }),
@@ -108,9 +158,14 @@ const ibkr: Connector<IbkrRow, Cursor, Config> = {
   // IBKR updates the report once a day after the close; a few looks a day are plenty.
   everyMinutes: 6 * 60,
 
-  async fetch(config, cursor) {
+  async fetch(config, cursor, ctx) {
     const report = await flexReport(config);
     lastReport = report;
+    try {
+      writePrices(report, ctx);
+    } catch (error) {
+      ctx.log.warn(`prices: ${error instanceof Error ? error.message : error}`);
+    }
     const since = cursor?.since ?? new Date(Date.now() - FIRST_RUN_DAYS * 86_400_000).toISOString().slice(0, 10);
     const items = rows(report, EVENTS).map((row) => (cursor || row.date >= since ? row : { ...row, old: true }));
     return { items, cursor: { since } };

@@ -34,6 +34,15 @@ export default function AppTabs() {
         }}
       />
       <Tabs.Screen
+        name="(activity)"
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="history" size={size} />
+          ),
+          title: 'Transactions',
+        }}
+      />
+      <Tabs.Screen
         name="(review)"
         options={{
           tabBarBadge: staged.length || undefined,
@@ -42,15 +51,6 @@ export default function AppTabs() {
             <MaterialIcons color={color} name="fact-check" size={size} />
           ),
           title: 'Review',
-        }}
-      />
-      <Tabs.Screen
-        name="(activity)"
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="history" size={size} />
-          ),
-          title: 'Transactions',
         }}
       />
       <Tabs.Screen

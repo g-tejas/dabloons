@@ -12,8 +12,8 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 const TAB_ROUTES = [
   '/(tabs)/(home)',
-  '/(tabs)/(review)',
   '/(tabs)/(activity)',
+  '/(tabs)/(review)',
   '/(tabs)/(assistant)',
   '/(tabs)/(accounts)',
 ] as const;
@@ -26,16 +26,16 @@ const TAB_ITEMS: NativeCompactTabBarItem[] = [
     label: 'Home',
   },
   {
-    accessibilityLabel: 'Review tab',
-    icon: require('../../assets/images/tabIcons/review.png'),
-    key: 'review',
-    label: 'Review',
-  },
-  {
     accessibilityLabel: 'Transactions tab',
     icon: require('../../assets/images/tabIcons/activity.png'),
     key: 'transactions',
     label: 'Transactions',
+  },
+  {
+    accessibilityLabel: 'Review tab',
+    icon: require('../../assets/images/tabIcons/review.png'),
+    key: 'review',
+    label: 'Review',
   },
   {
     accessibilityLabel: 'AI chat tab',
@@ -68,8 +68,8 @@ export default function AppTabs() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <NativeTabs hidden minimizeBehavior="never">
         <NativeTabs.Trigger name="(home)" />
-        <NativeTabs.Trigger name="(review)" />
         <NativeTabs.Trigger name="(activity)" />
+        <NativeTabs.Trigger name="(review)" />
         <NativeTabs.Trigger name="(assistant)" />
         <NativeTabs.Trigger name="(accounts)" />
       </NativeTabs>
@@ -103,8 +103,8 @@ export default function AppTabs() {
 }
 
 function segmentIndex(segments: string[]) {
-  if (segments.includes('(review)')) return 1;
-  if (segments.includes('(activity)')) return 2;
+  if (segments.includes('(activity)')) return 1;
+  if (segments.includes('(review)')) return 2;
   if (segments.includes('(assistant)')) return 3;
   if (segments.includes('(accounts)')) return 4;
   return 0;

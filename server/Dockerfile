@@ -7,7 +7,7 @@ FROM docker.io/library/node:26-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        bash ca-certificates curl git jq less procps python3 ripgrep sqlite3 \
+        bash ca-certificates curl git jq less poppler-utils procps python3 ripgrep sqlite3 \
     && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production

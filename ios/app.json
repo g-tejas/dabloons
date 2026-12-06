@@ -92,10 +92,18 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "dabloons uses the camera to scan your server's pairing QR code.",
+          "cameraPermission": "dabloons uses the camera to scan your server's pairing QR code and to photograph receipts for the AI chat.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "dabloons lets you attach photos to the AI chat.",
+          "cameraPermission": "dabloons uses the camera to scan your server's pairing QR code and to photograph receipts for the AI chat.",
+          "microphonePermission": false
         }
       ]
     ],

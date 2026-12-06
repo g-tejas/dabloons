@@ -4,11 +4,15 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActionSheetIOS,
   ActivityIndicator,
+  Alert,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -32,9 +36,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BorderBeam } from '@/components/assistant/border-beam';
 import { Markdown } from '@/components/assistant/markdown';
 import { AppColors } from '@/constants/theme';
-import { dabloonsApi } from '@/lib/api';
+import { attachmentSource, dabloonsApi } from '@/lib/api';
+import {
+  choosePhotos,
+  chooseFiles,
+  type DraftAttachment,
+  fileSize,
+  MAX_ATTACHMENTS,
+  takePhoto,
+} from '@/lib/attachments';
 import { followChat } from '@/lib/chat-stream';
-import type { ChatMessage, ChatSession, LiveFrame } from '@/lib/types';
+import type { ChatAttachment, ChatMessage, ChatSession, LiveFrame } from '@/lib/types';
 
 /** How far past the end of the chat to pull before releasing clears it. */
 const CLEAR_PULL = 84;
@@ -44,13 +56,16 @@ const UNDO_MS = 5000;
  * The AI tab: one ongoing chat with the ledger agent. While it works, the
  * composer's border carries a moving rainbow and a single quiet line says
  * what it is doing; answers stream in as markdown. Pulling up past the end
- * of the chat and releasing clears it, with a few seconds to undo.
+ * of the chat and releasing clears it, with a few seconds to undo. The +
+ * in the composer attaches a photo (camera or library) or a file.
  */
 export function AssistantChatScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const [chat, setChat] = useState<ChatSession | null>(null);
   const [live, setLive] = useState<LiveFrame | null>(null);
   const [input, setInput] = useState('');
+  const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
+  const [attaching, setAttaching] = useState(false);
   const [pending, setPending] = useState<ChatMessage | null>(null);
   const [sending, setSending] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -103,17 +118,26 @@ export function AssistantChatScreen() {
   const send = useCallback(
     async (text: string) => {
       const content = text.trim();
-      if (!content || thinking || !chat) return;
+      const files = drafts;
+      if ((!content && !files.length) || thinking || !chat) return;
       setInput('');
+      setDrafts([]);
       setUndoVisible(false);
-      setPending({ id: `local_${Date.now()}`, role: 'user', content, created_at: new Date().toISOString() });
+      setPending({
+        id: `local_${Date.now()}`,
+        role: 'user',
+        content,
+        created_at: new Date().toISOString(),
+        attachments: files.map(({ key, name, mimeType, size, uri }) => ({ id: key, name, mimeType, size, uri })),
+      });
       setSending(true);
       setError(null);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       try {
-        setChat(await dabloonsApi.sendChatMessage(content));
+        setChat(await dabloonsApi.sendChatMessage(content, files.map(({ name, mimeType, data }) => ({ name, mimeType, data }))));
       } catch (cause) {
         setInput(content);
+        setDrafts(files);
         setError(cause instanceof Error ? cause.message : 'The assistant could not reply');
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       } finally {
@@ -121,8 +145,51 @@ export function AssistantChatScreen() {
         setSending(false);
       }
     },
-    [chat, thinking],
+    [chat, drafts, thinking],
   );
+
+  const attach = useCallback(
+    async (pick: () => Promise<DraftAttachment[]>) => {
+      setAttaching(true);
+      try {
+        const picked = await pick();
+        if (picked.length) {
+          setDrafts((current) => [...current, ...picked].slice(0, MAX_ATTACHMENTS));
+          void Haptics.selectionAsync();
+        }
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Could not attach that');
+      } finally {
+        setAttaching(false);
+      }
+    },
+    [],
+  );
+
+  // The usual iOS choice: camera, photo library or Files.
+  const openAttachMenu = useCallback(() => {
+    Keyboard.dismiss();
+    const room = MAX_ATTACHMENTS - drafts.length;
+    const choices = [
+      { label: 'Take Photo', pick: takePhoto },
+      { label: 'Photo Library', pick: () => choosePhotos(room) },
+      { label: 'Choose File', pick: chooseFiles },
+    ];
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: [...choices.map((choice) => choice.label), 'Cancel'], cancelButtonIndex: choices.length },
+        (index) => {
+          const choice = choices[index];
+          if (choice) void attach(choice.pick);
+        },
+      );
+    } else {
+      Alert.alert('Attach', undefined, [
+        ...choices.map((choice) => ({ text: choice.label, onPress: () => void attach(choice.pick) })),
+        { text: 'Cancel', style: 'cancel' as const },
+      ]);
+    }
+  }, [attach, drafts.length]);
 
   const replaceChat = useCallback((next: ChatSession) => {
     setChat(next);
@@ -184,7 +251,8 @@ export function AssistantChatScreen() {
     opacity: interpolate(pull.value, [16, CLEAR_PULL * 0.7], [0, 1], 'clamp'),
   }));
 
-  const canSend = Boolean(input.trim()) && !thinking && Boolean(chat);
+  const canSend = Boolean(input.trim() || drafts.length) && !thinking && !attaching && Boolean(chat);
+  const canAttach = !thinking && !attaching && Boolean(chat) && drafts.length < MAX_ATTACHMENTS;
 
   return (
     <View style={styles.screen}>
@@ -278,25 +346,44 @@ export function AssistantChatScreen() {
             ) : null}
             <BorderBeam active={thinking} borderRadius={25} colorVariant="colorful" size="line" strength={0.7} style={styles.beam}>
               <ComposerSurface>
-                <TextInput
-                  accessibilityLabel="Message dabloons"
-                  editable={!thinking && Boolean(chat)}
-                  maxLength={4000}
-                  multiline
-                  onChangeText={setInput}
-                  placeholder={thinking ? 'Working…' : 'Message'}
-                  placeholderTextColor={AppColors.textTertiary}
-                  style={styles.input}
-                  value={input}
-                />
-                <Pressable
-                  accessibilityLabel="Send message"
-                  accessibilityRole="button"
-                  disabled={!canSend}
-                  onPress={() => void send(input)}
-                  style={({ pressed }) => [styles.send, !canSend && styles.sendDisabled, pressed && canSend && styles.pressed]}>
-                  <Ionicons color={AppColors.accentText} name="arrow-up" size={19} />
-                </Pressable>
+                {drafts.length ? (
+                  <Drafts drafts={drafts} onRemove={(key) => setDrafts((current) => current.filter((draft) => draft.key !== key))} />
+                ) : null}
+                <View style={styles.composerRow}>
+                  <Pressable
+                    accessibilityHint="Take a photo, or attach photos or files"
+                    accessibilityLabel="Attach"
+                    accessibilityRole="button"
+                    disabled={!canAttach}
+                    hitSlop={6}
+                    onPress={openAttachMenu}
+                    style={({ pressed }) => [styles.attach, !canAttach && styles.attachDisabled, pressed && styles.pressed]}>
+                    {attaching ? (
+                      <ActivityIndicator color={AppColors.textSecondary} size="small" />
+                    ) : (
+                      <Ionicons color={AppColors.text} name="add" size={26} />
+                    )}
+                  </Pressable>
+                  <TextInput
+                    accessibilityLabel="Message dabloons"
+                    editable={!thinking && Boolean(chat)}
+                    maxLength={4000}
+                    multiline
+                    onChangeText={setInput}
+                    placeholder={thinking ? 'Working…' : 'Message'}
+                    placeholderTextColor={AppColors.textTertiary}
+                    style={styles.input}
+                    value={input}
+                  />
+                  <Pressable
+                    accessibilityLabel="Send message"
+                    accessibilityRole="button"
+                    disabled={!canSend}
+                    onPress={() => void send(input)}
+                    style={({ pressed }) => [styles.send, !canSend && styles.sendDisabled, pressed && canSend && styles.pressed]}>
+                    <Ionicons color={AppColors.accentText} name="arrow-up" size={19} />
+                  </Pressable>
+                </View>
               </ComposerSurface>
             </BorderBeam>
           </View>
@@ -310,15 +397,82 @@ function Message({ message }: { message: ChatMessage }) {
   if (message.role === 'user') {
     return (
       <View style={styles.userRow}>
-        <View style={styles.userBubble}>
-          <Text selectable style={styles.userText}>
-            {message.content}
-          </Text>
-        </View>
+        {message.attachments?.length ? <SentAttachments attachments={message.attachments} /> : null}
+        {message.content ? (
+          <View style={styles.userBubble}>
+            <Text selectable style={styles.userText}>
+              {message.content}
+            </Text>
+          </View>
+        ) : null}
       </View>
     );
   }
   return <Markdown text={message.content} />;
+}
+
+const isImage = (mimeType: string) => mimeType.startsWith('image/') && mimeType !== 'image/heic';
+
+/** What a message was sent with: photos as thumbnails, other files as chips. */
+function SentAttachments({ attachments }: { attachments: ChatAttachment[] }) {
+  return (
+    <View style={styles.sentAttachments}>
+      {attachments.map((attachment) =>
+        isImage(attachment.mimeType) ? (
+          <Image
+            accessibilityLabel={`Photo ${attachment.name}`}
+            key={attachment.id}
+            source={attachment.uri ? { uri: attachment.uri } : attachmentSource(attachment.id)}
+            style={styles.sentImage}
+          />
+        ) : (
+          <FileChip key={attachment.id} mimeType={attachment.mimeType} name={attachment.name} size={attachment.size} />
+        ),
+      )}
+    </View>
+  );
+}
+
+/** The attachments waiting in the composer, each with a button to take it out. */
+function Drafts({ drafts, onRemove }: { drafts: DraftAttachment[]; onRemove: (key: string) => void }) {
+  return (
+    <ScrollView contentContainerStyle={styles.drafts} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
+      {drafts.map((draft) => (
+        <View key={draft.key} style={styles.draft}>
+          {draft.image && isImage(draft.mimeType) ? (
+            <Image accessibilityLabel={`Photo ${draft.name}`} source={{ uri: draft.uri }} style={styles.draftImage} />
+          ) : (
+            <FileChip mimeType={draft.mimeType} name={draft.name} size={draft.size} />
+          )}
+          <Pressable
+            accessibilityLabel={`Remove ${draft.name}`}
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => onRemove(draft.key)}
+            style={({ pressed }) => [styles.draftRemove, pressed && styles.pressed]}>
+            <Ionicons color={AppColors.text} name="close" size={13} />
+          </Pressable>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function FileChip({ name, mimeType, size }: { name: string; mimeType: string; size: number }) {
+  const icon = mimeType === 'application/pdf' ? 'document-text-outline' : mimeType.startsWith('image/') ? 'image-outline' : 'document-outline';
+  return (
+    <View accessibilityLabel={`File ${name}, ${fileSize(size)}`} accessible style={styles.fileChip}>
+      <View style={styles.fileIcon}>
+        <Ionicons color={AppColors.text} name={icon} size={18} />
+      </View>
+      <View style={styles.fileCopy}>
+        <Text numberOfLines={1} style={styles.fileName}>
+          {name}
+        </Text>
+        <Text style={styles.fileSize}>{fileSize(size)}</Text>
+      </View>
+    </View>
+  );
 }
 
 /** One quiet line saying what the agent is doing, gently pulsing. */
@@ -382,7 +536,41 @@ const styles = StyleSheet.create({
   welcome: { flex: 1, gap: 8, justifyContent: 'center', minHeight: 420, paddingHorizontal: 12 },
   welcomeTitle: { color: AppColors.text, fontSize: 26, fontWeight: '700', letterSpacing: -0.6, textAlign: 'center' },
   welcomeCopy: { color: AppColors.textTertiary, fontSize: 15, textAlign: 'center' },
-  userRow: { alignItems: 'flex-end' },
+  userRow: { alignItems: 'flex-end', gap: 6 },
+  sentAttachments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', maxWidth: '84%' },
+  sentImage: { backgroundColor: AppColors.surfaceElevated, borderRadius: 16, height: 132, width: 132 },
+  drafts: { gap: 8, paddingBottom: 6, paddingHorizontal: 4, paddingTop: 4 },
+  draft: { paddingRight: 6, paddingTop: 6 },
+  draftImage: { backgroundColor: AppColors.surfaceElevated, borderRadius: 12, height: 64, width: 64 },
+  draftRemove: {
+    alignItems: 'center',
+    backgroundColor: AppColors.surfaceElevated,
+    borderColor: AppColors.border,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 22,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: 22,
+  },
+  fileChip: {
+    alignItems: 'center',
+    backgroundColor: AppColors.surfaceElevated,
+    borderColor: AppColors.border,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: 10,
+    height: 64,
+    paddingHorizontal: 10,
+    width: 190,
+  },
+  fileIcon: { alignItems: 'center', backgroundColor: AppColors.surface, borderRadius: 8, height: 36, justifyContent: 'center', width: 36 },
+  fileCopy: { flex: 1, gap: 2 },
+  fileName: { color: AppColors.text, fontSize: 13, fontWeight: '600' },
+  fileSize: { color: AppColors.textTertiary, fontSize: 12 },
   userBubble: { backgroundColor: AppColors.accent, borderBottomRightRadius: 7, borderRadius: 21, maxWidth: '84%', paddingHorizontal: 15, paddingVertical: 11 },
   userText: { color: AppColors.accentText, fontSize: 15, lineHeight: 21 },
   status: { color: AppColors.textSecondary, fontSize: 13, fontWeight: '500' },
@@ -417,9 +605,12 @@ const styles = StyleSheet.create({
   toastText: { color: AppColors.textSecondary, fontSize: 14, fontWeight: '500' },
   toastAction: { color: AppColors.text, fontSize: 14, fontWeight: '700' },
   beam: { width: '100%' },
-  composer: { alignItems: 'flex-end', borderRadius: 25, flexDirection: 'row', minHeight: 52, overflow: 'hidden', paddingBottom: 6, paddingLeft: 16, paddingRight: 6, paddingTop: 6 },
+  composer: { borderRadius: 25, minHeight: 52, overflow: 'hidden', padding: 6 },
+  composerRow: { alignItems: 'flex-end', flexDirection: 'row' },
+  attach: { alignItems: 'center', borderRadius: 20, height: 40, justifyContent: 'center', width: 40 },
+  attachDisabled: { opacity: 0.4 },
   composerFallback: { backgroundColor: AppColors.surface, borderColor: AppColors.border, borderWidth: StyleSheet.hairlineWidth },
-  input: { color: AppColors.text, flex: 1, fontSize: 16, lineHeight: 21, maxHeight: 112, minHeight: 40, paddingBottom: 9, paddingTop: 9 },
+  input: { color: AppColors.text, flex: 1, fontSize: 16, lineHeight: 21, maxHeight: 112, minHeight: 40, paddingBottom: 9, paddingLeft: 4, paddingTop: 9 },
   send: { alignItems: 'center', backgroundColor: AppColors.accent, borderRadius: 20, height: 40, justifyContent: 'center', width: 40 },
   sendDisabled: { backgroundColor: AppColors.surfaceElevated, opacity: 0.55 },
   pressed: { opacity: 0.6, transform: [{ scale: 0.97 }] },

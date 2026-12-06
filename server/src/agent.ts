@@ -18,8 +18,10 @@ import { createRegistry, defineExtension, defineTool, Harness, section, type Con
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
 
+import { type Attachment, parseAttachmentNote } from "./attachments.ts";
 import type { CredentialStore } from "./credentials.ts";
 import { instructionsPath, readInstructions } from "./instructions.ts";
 import type { Ledger } from "./ledger/ledger.ts";
@@ -30,7 +32,7 @@ import { readSettings, settingsPath } from "./settings.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; created_at: string };
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; created_at: string; attachments?: Attachment[] };
 export type ChatSession = {
   /** The conversation; it changes when the chat is cleared. */
   id: string;
@@ -45,6 +47,7 @@ const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your w
 - Transactions you add or edit are pending: mark them \`!\` (e.g. \`2026-11-29 ! Payee | note\`) so the user reviews them in the app, unless the user explicitly asks for them confirmed. Never remove a \`!\` unless the user explicitly tells you to. You may edit or remove any transaction when asked.
 - After every change run \`hledger -f .hledger.journal check\` and fix what it reports. Never leave the journal failing.
 - Journal changes are committed and pushed automatically within a minute; do not commit or push yourself.
+- The user can attach photos and files to a message (a receipt, a statement). Each comes as an \`[attachment …]\` line with its path (saved outside the ledger; never copy it into the checkout); photos also come as images. Read the rest with your tools (pdftotext for a PDF).
 - Use query_ledger for numbers (balances, spending, history) and notify to reach the user's phone, for example when they asked to be told or when something needs their attention.
 - The user reads your replies on a phone: answer briefly and plainly, with amounts in {currency}. Replies are rendered as markdown.
 - The user's settings (home currency, which asset accounts are investments, retirement or receivables, account emojis, the salary account) are in {settings}: JSON with only what differs from the defaults. Change them there when the user asks; the app shows the change within seconds.
@@ -214,15 +217,19 @@ export class Agent {
     return this.chat();
   }
 
-  /** Submit a message; the answer arrives on `stream()` (or by reading the chat again). */
-  async send(content: string): Promise<ChatSession> {
+  /**
+   * Submit a message, with the parts for its attachments (attachments.ts); the
+   * answer arrives on `stream()` (or by reading the chat again).
+   */
+  async send(content: string, attachments: (TextContent | ImageContent)[] = []): Promise<ChatSession> {
     const conversation = await this.#conversation();
     // Always on the current model, also when the chat started on an older one.
     const agent = await conversation.agent(context);
     if (agent.model?.provider !== this.#model.provider || agent.model?.modelId !== this.#model.modelId) {
       await conversation.configure({ model: this.#model }, context);
     }
-    await conversation.submit({ type: "input", content }, context);
+    const input = attachments.length ? [...(content ? [{ type: "text" as const, text: content }] : []), ...attachments] : content;
+    await conversation.submit({ type: "input", content: input }, context);
     return this.chat();
   }
 
@@ -290,13 +297,14 @@ export class Agent {
       for (const entry of page.items) {
         const message = entry.model?.[0] as { role?: string; content?: unknown; timestamp?: number } | undefined;
         if (!message || (entry.kind !== "pi.user" && entry.kind !== "pi.assistant")) continue;
-        const text = messageText(message.content);
-        if (!text) continue; // tool-call-only turns
+        const { text, attachments } = entry.kind === "pi.user" ? userContent(message.content) : { text: messageText(message.content), attachments: [] };
+        if (!text && !attachments.length) continue; // tool-call-only turns
         messages.push({
           id: String(entry.id),
           role: entry.kind === "pi.user" ? "user" : "assistant",
           content: text,
           created_at: new Date(message.timestamp ?? Date.now()).toISOString(),
+          ...(attachments.length ? { attachments } : {}),
         });
       }
       cursor = page.next;
@@ -409,6 +417,20 @@ function liveFrame(value: ViewValue): LiveFrame {
     retry: live?.generation?.retry?.error,
     failure: live?.runFailure ? live.runFailure.detail ?? live.runFailure.reason : undefined,
   };
+}
+
+/** A user message's text and its attachments (their note lines, not shown as text). */
+function userContent(content: unknown): { text: string; attachments: Attachment[] } {
+  if (!Array.isArray(content)) return { text: messageText(content), attachments: [] };
+  const attachments: Attachment[] = [];
+  const text: string[] = [];
+  for (const part of content as { type?: string; text?: unknown }[]) {
+    if (part?.type !== "text" || typeof part.text !== "string") continue;
+    const attachment = parseAttachmentNote(part.text);
+    if (attachment) attachments.push(attachment);
+    else text.push(part.text);
+  }
+  return { text: text.join("\n").trim(), attachments };
 }
 
 function messageText(content: unknown): string {

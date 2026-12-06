@@ -104,7 +104,9 @@ export const dabloonsApi = {
   health: () => request<Health>('/v1/health'),
   /** The AI tab's one chat with the ledger agent. */
   chat: () => request<ChatSession>('/v1/chat'),
-  sendChatMessage: (content: string) => request<ChatSession>('/v1/chat/messages', json('POST', { content })),
+  /** A message, with any attachments as base64 (the server saves them for the agent). */
+  sendChatMessage: (content: string, attachments: { name: string; mimeType: string; data: string }[] = []) =>
+    request<ChatSession>('/v1/chat/messages', json('POST', attachments.length ? { content, attachments } : { content })),
   /** Start over with an empty chat; `undoClearChat` brings the previous one back. */
   clearChat: () => request<ChatSession>('/v1/chat/clear', { method: 'POST' }),
   undoClearChat: () => request<ChatSession>('/v1/chat/undo-clear', { method: 'POST' }),
@@ -122,3 +124,8 @@ export const dabloonsApi = {
   commentOnTransaction: (id: string, revision: string, comment: string) =>
     request<{ run: string }>('/v1/transactions/comment', json('POST', { id, revision, comment })),
 };
+
+/** An attachment sent in the chat, as an image source (with this device's token). */
+export function attachmentSource(id: string): { uri: string; headers: Record<string, string> } {
+  return { uri: `${apiUrl()}/v1/chat/attachments/${encodeURIComponent(id)}`, headers: authHeaders() };
+}

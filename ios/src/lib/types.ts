@@ -70,11 +70,23 @@ export type Health = {
 
 export type ChatRole = 'user' | 'assistant';
 
+/** A file sent with a chat message (server/src/attachments.ts). */
+export type ChatAttachment = {
+  /** GET /v1/chat/attachments/:id */
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  /** A local preview, for a message still on its way. */
+  uri?: string;
+};
+
 export type ChatMessage = {
   id: string;
   role: ChatRole;
   content: string;
   created_at: string;
+  attachments?: ChatAttachment[];
 };
 
 /** The AI tab's one chat. */

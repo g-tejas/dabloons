@@ -11,14 +11,18 @@
  *    systemd timer) commits and pushes journal changes every minute.
  * 4. Runs the connectors (connectors/): Fastmail, IBKR, ... hand new data to
  *    the agent, which books it as pending transactions.
- * 5. Sends push notifications: for new pending transactions, and on request
- *    (POST /v1/notify, the agent's notify tool).
+ * 5. Sends push notifications: for new pending transactions, when something
+ *    breaks (alerts.ts), and on request (POST /v1/notify, the agent's notify tool).
  */
+import { readFileSync } from "node:fs";
+
 import compress from "@fastify/compress";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyReply } from "fastify";
 
 import { Agent, AgentError } from "./agent.ts";
+import { Alerts } from "./alerts.ts";
+import { AttachmentError, attachmentFile, MAX_MESSAGE_BYTES, saveAttachments } from "./attachments.ts";
 import { connectorExtension } from "./connector-tools.ts";
 import { ConnectorError, ConnectorHost } from "./connectors.ts";
 import { CredentialStore } from "./credentials.ts";
@@ -29,7 +33,6 @@ import { Ledger, type Snapshot } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import { printPairing } from "./pairing.ts";
 import { dropPrivileges } from "./privileges.ts";
-import { Alerts } from "./alerts.ts";
 import { PROTOCOL, ProtocolHub } from "./protocol.ts";
 import { Notifier } from "./push.ts";
 import { runQuery } from "./query.ts";
@@ -138,7 +141,7 @@ export async function serve(options: ServeOptions): Promise<void> {
 
   app.setErrorHandler((error: Error & { statusCode?: number; status?: number }, _request, reply) => {
     const status =
-      error instanceof HttpError || error instanceof EditError || error instanceof ConnectorError ? error.status
+      error instanceof HttpError || error instanceof EditError || error instanceof ConnectorError || error instanceof AttachmentError ? error.status
       : error instanceof PairingError ? 403
       : error instanceof AgentError ? 409
       : error.statusCode ?? 500;
@@ -250,7 +253,25 @@ export async function serve(options: ServeOptions): Promise<void> {
 
   app.get("/v1/chat", async () => agent.chat());
 
-  app.post<{ Body: { content?: string } }>("/v1/chat/messages", async (request) => agent.send(text(request.body?.content, "content")));
+  // A message with any attachments (base64; attachments.ts saves them for the agent).
+  app.post<{ Body: { content?: unknown; attachments?: unknown } }>(
+    "/v1/chat/messages",
+    { bodyLimit: MAX_MESSAGE_BYTES },
+    async (request) => {
+      const { content, attachments } = request.body ?? {};
+      const files = saveAttachments(dataDir, attachments);
+      const message = files.attachments.length && (content === undefined || content === "") ? "" : text(content, "content");
+      if (files.attachments.length) log.info(`chat: ${files.attachments.length} attachment(s): ${files.attachments.map((a) => a.id).join(", ")}`);
+      return agent.send(message, files.parts);
+    },
+  );
+
+  app.get<{ Params: { id: string } }>("/v1/chat/attachments/:id", async (request, reply) => {
+    const file = attachmentFile(dataDir, request.params.id);
+    if (!file) throw new HttpError(404, "No such attachment");
+    reply.headers({ "content-type": file.type, "cache-control": "private, max-age=31536000, immutable" });
+    return reply.send(readFileSync(file.path));
+  });
 
   // Start over with an empty conversation; undo-clear goes back to the one before.
   app.post("/v1/chat/clear", async () => agent.clear());

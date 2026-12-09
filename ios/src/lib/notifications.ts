@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Linking, Platform } from 'react-native';
 
+import { withBackgroundTime } from '../../modules/background-time';
+
 import { dabloonsApi } from '@/lib/api';
 import { setPushRegistration } from '@/lib/protocol';
 import type { Transaction } from '@/lib/types';
@@ -49,23 +51,27 @@ async function actOnReview(response: Notifications.NotificationResponse) {
   if (typeof id !== 'string' || typeof revision !== 'string') return;
   const comment = response.userText?.trim();
   if (action === 'comment' && !comment) return;
-  try {
-    if (action === 'approve') await dabloonsApi.confirmTransaction(id, revision);
-    else await dabloonsApi.commentOnTransaction(id, revision, comment!);
-    await Notifications.dismissNotificationAsync(request.identifier);
-    if (action === 'approve') await Notifications.setBadgeCountAsync(Math.max(0, (await Notifications.getBadgeCountAsync()) - 1));
-  } catch (error) {
-    // Never silently: say so, and a tap opens the review.
-    const why = error instanceof Error ? error.message : String(error);
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: action === 'approve' ? "Couldn't approve" : "Couldn't send the comment",
-        body: `${request.content.title ?? 'The transaction'}: ${why}. Open the app to review it.`,
-        data: { url: QUEUE_URL },
-      },
-      trigger: null,
-    });
-  }
+  // The app runs in the background here: without asking iOS for time it may be
+  // suspended mid-request (the server gets it, the app never hears back).
+  await withBackgroundTime(`review ${action}`, async () => {
+    try {
+      if (action === 'approve') await dabloonsApi.confirmTransaction(id, revision);
+      else await dabloonsApi.commentOnTransaction(id, revision, comment!);
+      await Notifications.dismissNotificationAsync(request.identifier);
+      if (action === 'approve') await Notifications.setBadgeCountAsync(Math.max(0, (await Notifications.getBadgeCountAsync()) - 1));
+    } catch (error) {
+      // Never silently: say so, and a tap opens the review.
+      const why = error instanceof Error ? error.message : String(error);
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: action === 'approve' ? "Couldn't approve" : "Couldn't send the comment",
+          body: `${request.content.title ?? 'The transaction'}: ${why}. Open the app to review it.`,
+          data: { url: QUEUE_URL },
+        },
+        trigger: null,
+      });
+    }
+  });
 }
 
 function isReviewAction(response: Notifications.NotificationResponse | null): response is Notifications.NotificationResponse {

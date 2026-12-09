@@ -138,18 +138,20 @@ function headline(postings: PostingRow[]): { amount: number; category: string } 
 
 /**
  * A pending transaction's push: "S$25.85 · GrabFood, Two Men Bagel House" over
- * "Food · Maribank creditcard · 4 more to review". waiting counts the whole queue.
+ * "expenses:food · liabilities:maribank:creditcard · 4 more to review": where
+ * the money went, where it came from, and the rest of the queue (waiting counts all of it).
  */
 export function reviewNotice(transaction: PendingTransaction, waiting: number, currency: string): { title: string; body: string } {
   const amount = Math.abs(transaction.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const funds = transaction.postings.filter((p) => /^(assets|liabilities)(:|$)/i.test(p.account));
-  const from = funds.find((p) => (p.value ?? Number(p.quantity)) < 0) ?? funds[0];
+  const value = (p: PendingPosting) => p.value ?? Number(p.quantity);
+  const isFunds = (p: PendingPosting) => /^(assets|liabilities)(:|$)/i.test(p.account);
+  const funds = transaction.postings.filter(isFunds);
+  const other = transaction.postings.filter((p) => !isFunds(p)).sort((a, b) => Math.abs(value(b)) - Math.abs(value(a)));
+  const from = funds.find((p) => value(p) < 0) ?? funds[0];
+  const to = other[0] ?? funds.find((p) => p !== from && value(p) > 0);
   const more = waiting - 1;
-  const body = [label(transaction.category), from && label(from.account.split(":").slice(1).join(" ")), more > 0 && `${more} more to review`];
   return {
     title: `${currency}${amount} · ${transaction.statement_description}`,
-    body: body.filter(Boolean).join(" · "),
+    body: [to?.account, from?.account, more > 0 && `${more} more to review`].filter(Boolean).join(" · "),
   };
 }
-
-const label = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

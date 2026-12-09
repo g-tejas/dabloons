@@ -13,6 +13,8 @@
  *             investments, retirement (both on the Investments page),
  *             receivables; other assets are cash, liabilities theirs
  *   emoji     an emoji per account, by exact name (merged over the defaults)
+ *   names     a display name per account, by exact name, for push
+ *             notifications; an account without one shows as written
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -27,6 +29,7 @@ export type Settings = {
   salary: string;
   groups: Record<GroupKey, string[]>;
   emoji: Record<string, string>;
+  names: Record<string, string>;
 };
 
 export const DEFAULTS: Settings = {
@@ -56,6 +59,7 @@ export const DEFAULTS: Settings = {
     "assets:prepaid": "⏳",
     "assets:receivables": "🤝",
   },
+  names: {},
 };
 
 /** The group names in the ledger (accounts.grp, balances_daily.grp). */
@@ -143,6 +147,7 @@ function merge(overrides: Partial<Settings>): Settings {
     salary: overrides.salary ?? DEFAULTS.salary,
     groups: { ...DEFAULTS.groups, ...overrides.groups },
     emoji: Object.fromEntries(Object.entries({ ...DEFAULTS.emoji, ...overrides.emoji }).filter(([, value]) => value)),
+    names: Object.fromEntries(Object.entries(overrides.names ?? {}).filter(([, value]) => value)),
   };
 }
 
@@ -156,6 +161,8 @@ function minimal(settings: Settings): Partial<Settings> {
   const emoji: Record<string, string> = {};
   for (const [account, value] of Object.entries(settings.emoji)) if (DEFAULTS.emoji[account] !== value) emoji[account] = value;
   for (const account of Object.keys(DEFAULTS.emoji)) if (!settings.emoji[account]) emoji[account] = "";
+  const names = Object.entries(settings.names ?? {}).filter(([, value]) => value);
+  if (names.length) out.names = Object.fromEntries(names.sort(([a], [b]) => a.localeCompare(b)));
   if (Object.keys(emoji).length) out.emoji = Object.fromEntries(Object.entries(emoji).sort(([a], [b]) => a.localeCompare(b)));
   return out;
 }
@@ -167,7 +174,7 @@ const ACCOUNT = /^[^\s;:][^;]*$/;
 function validate(value: unknown): Partial<Settings> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new SettingsError("Settings must be a JSON object");
   const input = value as Record<string, unknown>;
-  const unknown = Object.keys(input).filter((key) => !["currency", "salary", "groups", "emoji"].includes(key));
+  const unknown = Object.keys(input).filter((key) => !["currency", "salary", "groups", "emoji", "names"].includes(key));
   if (unknown.length) throw new SettingsError(`Unknown setting ${unknown.join(", ")}`);
   const out: Partial<Settings> = {};
   if (input.currency !== undefined) {
@@ -200,6 +207,14 @@ function validate(value: unknown): Partial<Settings> {
       if (!ACCOUNT.test(account) || typeof icon !== "string" || [...icon].length > 8) throw new SettingsError(`emoji.${account} must be one emoji (or "" for none)`);
     }
     out.emoji = emoji as Record<string, string>;
+  }
+  if (input.names !== undefined) {
+    const names = input.names as Record<string, unknown>;
+    if (!names || typeof names !== "object" || Array.isArray(names)) throw new SettingsError("names must be an object");
+    for (const [account, name] of Object.entries(names)) {
+      if (!ACCOUNT.test(account) || typeof name !== "string" || name.length > 60) throw new SettingsError(`names.${account} must be a short name (or "" for none)`);
+    }
+    out.names = Object.fromEntries(Object.entries(names as Record<string, string>).map(([account, name]) => [account, name.trim()]));
   }
   return out;
 }

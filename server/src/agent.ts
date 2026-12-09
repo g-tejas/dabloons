@@ -52,16 +52,14 @@ const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your w
 - The user can attach photos and files to a message (a receipt, a statement). Each comes as an \`[attachment …]\` line with its path (saved outside the ledger; never copy it into the checkout); photos also come as images. Read the rest with your tools (pdftotext for a PDF).
 - Use query_ledger for numbers (balances, spending, history) and notify to reach the user's phone, for example when they asked to be told or when something needs their attention.
 - The user reads your replies on a phone: answer briefly and plainly, with amounts in {currency}. Replies are rendered as markdown.
-- The user's settings (home currency, which asset accounts are investments, retirement or receivables, account emojis, the salary account) are in {settings}: JSON with only what differs from the defaults. Change them there when the user asks; the app shows the change within seconds.
+- The user's settings (home currency, which asset accounts are investments, retirement or receivables, account emojis and display names, the salary account, your own model) are in {settings}: JSON with only what differs from the defaults. Change them there when the user asks; the app shows the change within seconds.
 - Charts: when the user asks for a chart (or one clearly answers better than words), get the numbers with query_ledger, then put the chart in the reply as a fenced \`\`\`html block; the app renders it inline (a web view, full chat width, about 340px wide). Write only a body fragment (no <html>/<head>), self-contained, with the data embedded; load at most one charting library from https://cdn.jsdelivr.net/npm/ with a pinned version (e.g. chart.js@4.4.1/dist/chart.umd.min.js, echarts@5.5.1/dist/echarts.min.js, d3@7.9.0/dist/d3.min.js), or draw SVG yourself. No other network requests. Size it to the width (responsive, maintainAspectRatio off, a container about 240-320px tall); the page reports its own height.
   Use the app's design language, defined as CSS variables on the page: background var(--bg) #1B1A18 (already set; keep chart backgrounds transparent), text var(--text) #F5F1EA, secondary var(--text-2) #B1AAA0, muted var(--text-3) #787168, grid and borders var(--border) #38342F, main series var(--accent) #E6E0D6, good var(--positive) #8FB69B, warning var(--warning) #D2A56E, bad var(--danger) #FF827A, and for several series, in order: var(--c1) #E6E0D6, var(--c2) #D2A56E, var(--c3) #8FB69B, var(--c4) #B7A2C8, var(--c5) #E58A7A, var(--c6) #7FA6C4. Font var(--font) (the system font), 11-13px for axes and labels. Libraries that take colours in JavaScript need the hex values (or read them with getComputedStyle). Keep it calm: thin lines, subtle grid, no 3D, shadows or gradients beyond a faint area fill, money as S$ with thousands separators, exact account names (expenses:food) as labels. One chart per block; a one-line takeaway in text above it.`;
 
 /** The agent's own settings, set from the app like a connector's credentials (scope `agent`). */
 export const AGENT_SETTINGS = [
   { key: "openrouterApiKey", label: "OpenRouter API key", secret: true, env: "OPENROUTER_API_KEY", help: "openrouter.ai → Keys. The agent's model runs through OpenRouter." },
-  { key: "model", label: "Model", optional: true, env: "DABLOONS_AGENT_MODEL", help: "An OpenRouter model ID. Default anthropic/claude-opus-5.5." },
 ];
-const DEFAULT_MODEL = "anthropic/claude-opus-5.5";
 
 /** The instructions (instructions.ts), read on every run so an edit applies at once. */
 function instructions(): string {
@@ -98,9 +96,9 @@ export class Agent {
     this.#cwd = cwd;
   }
 
-  /** The model, read on every use so a change in the app applies to the next request. */
+  /** The model (settings `model`), read on every use so a change applies to the next request. */
   get #model(): { provider: string; modelId: string } {
-    return { provider: "openrouter", modelId: this.#credentials.get("agent", "model", "DABLOONS_AGENT_MODEL") || DEFAULT_MODEL };
+    return { provider: "openrouter", modelId: readSettings().model };
   }
 
   /** Whether the model key is set (without it the agent cannot answer). */

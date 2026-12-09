@@ -35,7 +35,7 @@ thing that writes them. It does five things:
 2. **Speaks the dabloons protocol** with every paired device: one WebSocket each,
    JSON messages both ways (below). Devices pair with a one-time code.
 3. **Hosts the ledger agent.** A [pi-durable](https://www.npmjs.com/package/@earendil-works/pi-durable)
-   agent (Claude Opus 5.5 through OpenRouter by default) with a full shell in the ledger
+   agent (Claude Opus 5.5 through OpenRouter by default; settings `model`) with a full shell in the ledger
    directory. It edits the journals directly; transactions it adds or edits land as
    pending (`!`) until you confirm them in the app. The app's AI tab is one chat with it.
    Conversations are durable: a run survives a restart or a dropped request.
@@ -106,7 +106,7 @@ types are ignored, so either side can add messages.
 | server → app | `ack` / `error` | `{}` / `{code, message}` (`not_found`, `conflict`, `invalid`, `unavailable`, `unknown_type`) |
 | app → server | `hello` | `{app, protocol, push?: {token, environment}}`: the APNs token |
 | app → server | `confirm` | `{id, revision}`: remove the `!` (`conflict` if the transaction changed) |
-| app → server | `connector.configure` | `{name, values}`: set credentials (`""` removes one); `name` `agent` for the agent's key and model |
+| app → server | `connector.configure` | `{name, values}`: set credentials (`""` removes one); `name` `agent` for the agent's key |
 
 Every change goes to every connected device. The app keeps confirms until they
 are answered and sends them again after a reconnect.
@@ -172,7 +172,7 @@ Everything of yours that is not the ledger lives in one home directory, like
 
 ```
 ~/.dabloons/
-├─ settings.json  currency, account groups, emojis, names  --cfg, DABLOONS_CFG
+├─ settings.json  currency, account groups, emojis, names, model  --cfg, DABLOONS_CFG
 ├─ agent.md       the agent's instructions and memory   --agent-md, DABLOONS_AGENT_MD
 ├─ connectors/    every connector, one .ts file each     --connectors, DABLOONS_CONNECTORS_DIR
 ├─ data/          conversations, devices, connector state  --data, DABLOONS_DATA_DIR
@@ -196,7 +196,8 @@ without it everything is in S$ with no investment accounts:
     "receivables": ["assets:receivables"]
   },
   "emoji": { "expenses:pets": "🐶", "expenses:food": "" },
-  "names": { "liabilities:card": "Credit card" }
+  "names": { "liabilities:card": "Credit card" },
+  "model": "anthropic/claude-opus-5.5"
 }
 ```
 
@@ -204,7 +205,8 @@ An account in a group brings everything under it; `investments` and
 `retirement` make up the Investments page. Emojis are by exact account name,
 over a default set (`""` turns one off). `names` are display names for the app
 and push notifications, also by exact account name; an account without one shows as
-written. The app edits these in Settings →
+written. `model` is the agent's OpenRouter model ID, used from its next
+request. The app edits these in Settings →
 Preferences, the agent edits the file when asked, and either way the ledger is
 rebuilt with them within seconds. Also: `DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,
 `DABLOONS_APNS_KEY_ID`, `DABLOONS_APNS_TEAM_ID`, `DABLOONS_APNS_TOPIC` for push.

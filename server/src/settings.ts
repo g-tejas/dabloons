@@ -15,6 +15,8 @@
  *   emoji     an emoji per account, by exact name (merged over the defaults)
  *   names     a display name per account, by exact name, for the app and
  *             push notifications; an account without one shows as written
+ *   model     the agent's model, an OpenRouter model ID (applies to its
+ *             next request)                                           "anthropic/claude-opus-5.5"
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -30,6 +32,7 @@ export type Settings = {
   groups: Record<GroupKey, string[]>;
   emoji: Record<string, string>;
   names: Record<string, string>;
+  model: string;
 };
 
 export const DEFAULTS: Settings = {
@@ -60,6 +63,7 @@ export const DEFAULTS: Settings = {
     "assets:receivables": "🤝",
   },
   names: {},
+  model: "anthropic/claude-opus-5.5",
 };
 
 /** The group names in the ledger (accounts.grp, balances_daily.grp). */
@@ -148,6 +152,7 @@ function merge(overrides: Partial<Settings>): Settings {
     groups: { ...DEFAULTS.groups, ...overrides.groups },
     emoji: Object.fromEntries(Object.entries({ ...DEFAULTS.emoji, ...overrides.emoji }).filter(([, value]) => value)),
     names: Object.fromEntries(Object.entries(overrides.names ?? {}).filter(([, value]) => value)),
+    model: overrides.model ?? DEFAULTS.model,
   };
 }
 
@@ -156,6 +161,7 @@ function minimal(settings: Settings): Partial<Settings> {
   const out: Partial<Settings> = {};
   if (settings.currency !== DEFAULTS.currency) out.currency = settings.currency;
   if (settings.salary !== DEFAULTS.salary) out.salary = settings.salary;
+  if (settings.model !== DEFAULTS.model) out.model = settings.model;
   const groups = Object.fromEntries(GROUPS.filter((key) => !same(settings.groups[key], DEFAULTS.groups[key])).map((key) => [key, settings.groups[key]]));
   if (Object.keys(groups).length) out.groups = groups as Settings["groups"];
   const emoji: Record<string, string> = {};
@@ -174,7 +180,7 @@ const ACCOUNT = /^[^\s;:][^;]*$/;
 function validate(value: unknown): Partial<Settings> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new SettingsError("Settings must be a JSON object");
   const input = value as Record<string, unknown>;
-  const unknown = Object.keys(input).filter((key) => !["currency", "salary", "groups", "emoji", "names"].includes(key));
+  const unknown = Object.keys(input).filter((key) => !["currency", "salary", "groups", "emoji", "names", "model"].includes(key));
   if (unknown.length) throw new SettingsError(`Unknown setting ${unknown.join(", ")}`);
   const out: Partial<Settings> = {};
   if (input.currency !== undefined) {
@@ -186,6 +192,10 @@ function validate(value: unknown): Partial<Settings> {
   if (input.salary !== undefined) {
     if (typeof input.salary !== "string" || !ACCOUNT.test(input.salary.trim())) throw new SettingsError("salary must be an account name");
     out.salary = input.salary.trim();
+  }
+  if (input.model !== undefined) {
+    if (typeof input.model !== "string" || !/^[\w.~/:-]{1,120}$/.test(input.model.trim())) throw new SettingsError("model must be an OpenRouter model ID like anthropic/claude-opus-5.5");
+    out.model = input.model.trim();
   }
   if (input.groups !== undefined) {
     const groups = input.groups as Record<string, unknown>;

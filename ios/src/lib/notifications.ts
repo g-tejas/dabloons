@@ -6,7 +6,6 @@ import { Linking, Platform } from 'react-native';
 
 import { dabloonsApi } from '@/lib/api';
 import { setPushRegistration } from '@/lib/protocol';
-import { upgradeTokenAccess } from '@/lib/server';
 import type { Transaction } from '@/lib/types';
 
 const ALERTS_URL = 'dabloons://alerts';
@@ -138,7 +137,6 @@ function openFromNotification(response: Notifications.NotificationResponse) {
 export function usePushNotifications() {
   useEffect(() => {
     registerForPush().catch((error) => console.warn('Push registration failed', error));
-    upgradeTokenAccess().catch((error) => console.warn('Token access upgrade failed', error));
   }, []);
 
   useEffect(() => {

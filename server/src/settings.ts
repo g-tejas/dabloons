@@ -13,8 +13,8 @@
  *             investments, retirement (both on the Investments page),
  *             receivables; other assets are cash, liabilities theirs
  *   emoji     an emoji per account, by exact name (merged over the defaults)
- *   names     a display name per account, by exact name, for push
- *             notifications; an account without one shows as written
+ *   names     a display name per account, by exact name, for the app and
+ *             push notifications; an account without one shows as written
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";

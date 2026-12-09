@@ -20,7 +20,7 @@ This is the source of truth for agents working in this repository. Start here, i
 ## Design direction
 
 - Overall reference: the speed, clarity, and financial hierarchy of Robinhood, interpreted through Apple-native UI rather than copied literally.
-- Account names render through `<AccountName>` (`ios/src/components/account-name.tsx`) everywhere: the exact ledger name with the parent dimmed, and the account's emoji from the user's settings (exact match; others get none). `<AccountRoute>` shows a transaction's `from → to`.
+- Account names render through `<AccountName>` (`ios/src/components/account-name.tsx`) everywhere: the display name from the user's settings `names` if it has one, else the exact ledger name with the parent dimmed, and the account's emoji from the user's settings (exact match; others get none). `<AccountRoute>` shows a transaction's `from → to`.
 - Home should be restrained and information-first: no redundant `dabloons` masthead, no decorative background orbs, and no “Your ledger at a glance” copy. It leads with spending: the last 30 days vs the 30 before as daily bars, a category donut, then net worth, savings rate and the biggest expenses. Its queries are hardcoded in `loadHomeStats` (`ios/src/lib/ledger-db.ts`).
 - Charts should feel direct and support scrubbing when the displayed data warrants it.
 - “Move between accounts” uses account pickers in the transfer/swap positions, a large amount treatment, native haptics, and a clear review step.

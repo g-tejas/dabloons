@@ -197,8 +197,8 @@ without it everything is in S$ with no investment accounts:
 
 An account in a group brings everything under it; `investments` and
 `retirement` make up the Investments page. Emojis are by exact account name,
-over a default set (`""` turns one off). `names` are display names for push
-notifications, also by exact account name; an account without one shows as
+over a default set (`""` turns one off). `names` are display names for the app
+and push notifications, also by exact account name; an account without one shows as
 written. The app edits these in Settings →
 Preferences, the agent edits the file when asked, and either way the ledger is
 rebuilt with them within seconds. Also: `DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,

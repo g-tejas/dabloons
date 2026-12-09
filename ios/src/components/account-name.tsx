@@ -7,8 +7,9 @@ import { useSettings } from '@/lib/settings';
 
 
 /**
- * An account's exact ledger name, the parent dimmed (`expenses:` + `food`),
- * with the account's emoji (settings) in front. It is a Text, so it can sit
+ * An account's display name (settings `names`), else its exact ledger name
+ * with the parent dimmed (`expenses:` + `food`), with the account's emoji
+ * (settings) in front. It is a Text, so it can sit
  * inside other text; `color` is the name's colour, `faint` the parent's.
  * `from` (a parent account) leaves that prefix out, for rows nested under it.
  */
@@ -31,10 +32,19 @@ export function AccountName({
   selectable?: boolean;
   style?: StyleProp<TextStyle>;
 }) {
-  const name = from && account.startsWith(`${from}:`) ? account.slice(from.length + 1) : account;
-  const cut = name.lastIndexOf(':') + 1;
   const settings = useSettings();
   const icon = emoji ? settings.emoji[account.toLowerCase()] || undefined : undefined;
+  const display = settings.names[account];
+  if (display) {
+    return (
+      <Text numberOfLines={numberOfLines} selectable={selectable} style={[color ? { color } : null, style]}>
+        {icon ? `${icon} ` : ''}
+        {display}
+      </Text>
+    );
+  }
+  const name = from && account.startsWith(`${from}:`) ? account.slice(from.length + 1) : account;
+  const cut = name.lastIndexOf(':') + 1;
   return (
     <Text numberOfLines={numberOfLines} selectable={selectable} style={[color ? { color } : null, style]}>
       {icon ? `${icon} ` : ''}

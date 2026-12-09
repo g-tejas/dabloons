@@ -1,7 +1,7 @@
 /**
  * The user's settings as the server applies them (server/src/settings.ts):
  * the home currency, the salary account, which asset accounts are
- * investments, retirement or receivables, and an emoji per account. They
+ * investments, retirement or receivables, and an emoji and a display name per account. They
  * arrive inside each downloaded ledger (meta `settings`), so they always
  * match the numbers on screen; the Preferences screen changes them through
  * PUT /v1/settings, and the server rebuilds the ledger with them.
@@ -18,6 +18,7 @@ export type Settings = {
   salary: string;
   groups: Record<GroupKey, string[]>;
   emoji: Record<string, string>;
+  names: Record<string, string>;
 };
 
 /** What a server from before settings existed means. */
@@ -26,6 +27,7 @@ const FALLBACK: Settings = {
   salary: 'revenues:salary',
   groups: { investments: [], retirement: [], receivables: ['assets:receivables'] },
   emoji: {},
+  names: {},
 };
 
 let current: Settings = FALLBACK;
@@ -40,6 +42,7 @@ export function applySettings(meta: LedgerMeta): Settings {
       salary: parsed.salary || FALLBACK.salary,
       groups: { ...FALLBACK.groups, ...parsed.groups },
       emoji: parsed.emoji ?? FALLBACK.emoji,
+      names: parsed.names ?? FALLBACK.names,
     };
   } catch {
     current = { ...FALLBACK, currency: meta.currency || FALLBACK.currency };

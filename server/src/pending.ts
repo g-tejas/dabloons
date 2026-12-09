@@ -135,3 +135,21 @@ function headline(postings: PostingRow[]): { amount: number; category: string } 
   for (const p of parts) if (p.root === "expenses" && p.v > 0 && (!biggest || p.v > biggest.v)) biggest = p;
   return { amount, category: biggest?.category ?? (income > 0 ? "income" : "transfer") };
 }
+
+/**
+ * A pending transaction's push: "S$25.85 · GrabFood, Two Men Bagel House" over
+ * "Food · Maribank creditcard · 4 more to review". waiting counts the whole queue.
+ */
+export function reviewNotice(transaction: PendingTransaction, waiting: number, currency: string): { title: string; body: string } {
+  const amount = Math.abs(transaction.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const funds = transaction.postings.filter((p) => /^(assets|liabilities)(:|$)/i.test(p.account));
+  const from = funds.find((p) => (p.value ?? Number(p.quantity)) < 0) ?? funds[0];
+  const more = waiting - 1;
+  const body = [label(transaction.category), from && label(from.account.split(":").slice(1).join(" ")), more > 0 && `${more} more to review`];
+  return {
+    title: `${currency}${amount} · ${transaction.statement_description}`,
+    body: body.filter(Boolean).join(" · "),
+  };
+}
+
+const label = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

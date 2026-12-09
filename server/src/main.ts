@@ -33,11 +33,12 @@ import { Ledger, type Snapshot } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import { printPairing } from "./pairing.ts";
 import { dropPrivileges } from "./privileges.ts";
+import { pendingTransactions, reviewNotice } from "./pending.ts";
 import { PROTOCOL, ProtocolHub } from "./protocol.ts";
 import { Notifier } from "./push.ts";
 import { runQuery } from "./query.ts";
 import { commentOnTransaction } from "./review.ts";
-import { SettingsError, settingsDoc, settingsPath, useSettings, writeSettings } from "./settings.ts";
+import { readSettings, SettingsError, settingsDoc, settingsPath, useSettings, writeSettings } from "./settings.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -83,22 +84,20 @@ export async function serve(options: ServeOptions): Promise<void> {
 
   const agent = await Agent.open({ dataDir, ledger, notifier, credentials });
 
-  // "Ready for review" when the journal gains pending (`!`) transactions.
+  // A push for each transaction the queue gains, in journal order; iOS stacks them.
   ledger.onChange((previous, next) => {
     if (!previous) return;
-    const added = [...next.pending].filter((revision) => !previous.pending.has(revision)).length;
-    if (added <= 0) return;
-    const pending = next.pending.size;
-    const noun = added === 1 ? "transaction" : "transactions";
-    void notifier
-      .send({
-        title: "Ready for review",
-        body: pending === added ? `${added} new ${noun} to review` : `${added} new ${noun} · ${pending} waiting for review`,
-        badge: pending,
-        url: "dabloons://queue",
-        threadId: "review",
-      })
-      .catch((error) => log.warn(`push notification failed: ${error}`));
+    const added = pendingTransactions(next).filter((transaction) => !previous.pending.has(transaction.revision));
+    if (added.length === 0) return;
+    const waiting = next.pending.size;
+    const { currency } = readSettings();
+    void (async () => {
+      for (const transaction of added) {
+        await notifier
+          .send({ ...reviewNotice(transaction, waiting, currency), badge: waiting, url: "dabloons://queue", threadId: "review" })
+          .catch((error) => log.warn(`push notification failed: ${error}`));
+      }
+    })();
   });
   // Problems the devices should see: an alert while it lasts, a push when it starts.
   const alerts = new Alerts();

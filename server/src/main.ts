@@ -90,11 +90,11 @@ export async function serve(options: ServeOptions): Promise<void> {
     const added = pendingTransactions(next).filter((transaction) => !previous.pending.has(transaction.revision));
     if (added.length === 0) return;
     const waiting = next.pending.size;
-    const { currency } = readSettings();
+    const settings = readSettings();
     void (async () => {
       for (const transaction of added) {
         await notifier
-          .send({ ...reviewNotice(transaction, waiting, currency), badge: waiting, url: "dabloons://queue", threadId: "review" })
+          .send({ ...reviewNotice(transaction, waiting, settings), badge: waiting, url: "dabloons://queue", threadId: "review" })
           .catch((error) => log.warn(`push notification failed: ${error}`));
       }
     })();

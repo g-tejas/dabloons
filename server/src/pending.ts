@@ -139,9 +139,14 @@ function headline(postings: PostingRow[]): { amount: number; category: string } 
 /**
  * A pending transaction's push: "S$25.85 · GrabFood, Two Men Bagel House" over
  * "expenses:food · liabilities:maribank:creditcard · 4 more to review": where
- * the money went, where it came from, and the rest of the queue (waiting counts all of it).
+ * the money went, where it came from (each by its settings `names` entry, else as
+ * written), and the rest of the queue (waiting counts all of it).
  */
-export function reviewNotice(transaction: PendingTransaction, waiting: number, currency: string): { title: string; body: string } {
+export function reviewNotice(
+  transaction: PendingTransaction,
+  waiting: number,
+  { currency, names }: { currency: string; names: Record<string, string> },
+): { title: string; body: string } {
   const amount = Math.abs(transaction.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const value = (p: PendingPosting) => p.value ?? Number(p.quantity);
   const isFunds = (p: PendingPosting) => /^(assets|liabilities)(:|$)/i.test(p.account);
@@ -152,6 +157,6 @@ export function reviewNotice(transaction: PendingTransaction, waiting: number, c
   const more = waiting - 1;
   return {
     title: `${currency}${amount} · ${transaction.statement_description}`,
-    body: [to?.account, from?.account, more > 0 && `${more} more to review`].filter(Boolean).join(" · "),
+    body: [to && (names[to.account] || to.account), from && (names[from.account] || from.account), more > 0 && `${more} more to review`].filter(Boolean).join(" · "),
   };
 }

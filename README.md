@@ -167,7 +167,7 @@ Everything of yours that is not the ledger lives in one home directory, like
 
 ```
 ~/.dabloons/
-├─ settings.json  currency, account groups, emojis       --cfg, DABLOONS_CFG
+├─ settings.json  currency, account groups, emojis, names  --cfg, DABLOONS_CFG
 ├─ agent.md       the agent's instructions and memory   --agent-md, DABLOONS_AGENT_MD
 ├─ connectors/    every connector, one .ts file each     --connectors, DABLOONS_CONNECTORS_DIR
 ├─ data/          conversations, devices, connector state  --data, DABLOONS_DATA_DIR
@@ -190,13 +190,16 @@ without it everything is in S$ with no investment accounts:
     "retirement": ["assets:pension"],
     "receivables": ["assets:receivables"]
   },
-  "emoji": { "expenses:pets": "🐶", "expenses:food": "" }
+  "emoji": { "expenses:pets": "🐶", "expenses:food": "" },
+  "names": { "liabilities:card": "Credit card" }
 }
 ```
 
 An account in a group brings everything under it; `investments` and
 `retirement` make up the Investments page. Emojis are by exact account name,
-over a default set (`""` turns one off). The app edits these in Settings →
+over a default set (`""` turns one off). `names` are display names for push
+notifications, also by exact account name; an account without one shows as
+written. The app edits these in Settings →
 Preferences, the agent edits the file when asked, and either way the ledger is
 rebuilt with them within seconds. Also: `DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,
 `DABLOONS_APNS_KEY_ID`, `DABLOONS_APNS_TEAM_ID`, `DABLOONS_APNS_TOPIC` for push.

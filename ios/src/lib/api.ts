@@ -120,6 +120,10 @@ export const dabloonsApi = {
   settings: () => request<SettingsDoc>('/v1/settings'),
   saveSettings: (settings: Settings, version: string) => request<SettingsDoc>('/v1/settings', json('PUT', { settings, version })),
 
+  /** Approve a pending transaction (a notification's button; the app itself confirms over the socket). */
+  confirmTransaction: (id: string, revision: string) =>
+    request<void>('/v1/transactions/confirm', json('POST', { id, revision })),
+
   /** A review comment on a pending transaction; the agent acts on it in the background. */
   commentOnTransaction: (id: string, revision: string, comment: string) =>
     request<{ run: string }>('/v1/transactions/comment', json('POST', { id, revision, comment })),

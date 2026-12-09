@@ -1,6 +1,7 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type ConnectorStatus, DabloonsConnection, type ServerAlert } from '@/lib/protocol';
+import { dismissSettledNotifications } from '@/lib/notifications';
 import { forgetToken, serverToken, serverUrl } from '@/lib/server';
 
 import {
@@ -217,7 +218,10 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       onSnapshot: (snapshot) => {
         if (snapshot.version !== versionRef.current) void sync().catch(() => undefined);
       },
-      onPending: ({ transactions }) => setPending(transactions),
+      onPending: ({ transactions }) => {
+        setPending(transactions);
+        void dismissSettledNotifications(transactions).catch(() => undefined);
+      },
       onConnectors: setConnectors,
       onAlerts: setAlerts,
       onConnection: (now, closedBy) => {

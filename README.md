@@ -51,8 +51,9 @@ thing that writes them. It does five things:
    report) come with it; **ask the agent in the chat for another source and it
    writes the connector itself** (it loads at once and shows up in the app for
    its credentials).
-5. **Sends push notifications** (with an APNs key): "Ready for review" when
-   pending transactions appear, an alert when something breaks (the journal
+5. **Sends push notifications** (with an APNs key): one per new pending
+   transaction, with Approve and Comment… buttons (the review's own actions,
+   without opening the app), an alert when something breaks (the journal
    stops building: hledger's error, which the app also shows on Home until it
    is fixed), and whatever the agent sends with its notify tool.
 
@@ -151,6 +152,7 @@ the agent runs as the same user as the server and could read the file.
 - `GET /v1/snapshot` — the SQLite database (ETag = version, a hash of the journal
   files; `If-None-Match` gets `304`).
 - `GET /v1/ledger/query?sql=` — one read-only SQL statement.
+- `POST /v1/transactions/confirm {id, revision}` — remove the `!` (as the protocol's `confirm`; `409` if the transaction changed): a notification's Approve button, which has too little time in the background to open the socket.
 - `POST /v1/transactions/comment {id, revision, comment}` — a review comment: the agent acts on it in a background run (same context as the chat, not in the chat) and answers 202 at once; the edited transaction stays pending.
 - `GET /v1/chat`, `POST /v1/chat/messages {content}`, `GET /v1/chat/stream`
   (server-sent events) — the AI tab: one persistent chat with the agent

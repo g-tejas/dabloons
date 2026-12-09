@@ -492,6 +492,18 @@ export function hledger(bin: string, journal: string, args: string[]): Promise<s
   });
 }
 
+/**
+ * `hledger check`, as strict as the journal asks for: declaring accounts opts
+ * it into strict mode (-s: accounts, commodities and conversions must all be
+ * explicit), declaring tags into the tags check. A journal with neither gets
+ * the basic checks (it parses, balances and its assertions hold). Throws a
+ * LedgerError with hledger's message (file:line) on the first failure.
+ */
+export async function checkLedger(bin: string, journal: string): Promise<void> {
+  const [accounts, tags] = await Promise.all([hledger(bin, journal, ["accounts", "--declared"]), hledger(bin, journal, ["tags", "--declared"])]);
+  await hledger(bin, journal, ["check", ...(accounts.trim() ? ["-s"] : []), ...(tags.trim() ? ["tags"] : [])]);
+}
+
 function localDate(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
@@ -505,7 +517,7 @@ export async function build(journal: string, version: string, bin = "hledger", u
   const tomorrow = localDate(1);
   const run = (args: string[]) => hledger(bin, journal, args);
   const [, valued, rawJson, balancesCsv, accountsValued, accountsNative, declared, pricesText] = await Promise.all([
-    run(["check"]),
+    checkLedger(bin, journal),
     run(["print", "-B", `--value=then,${home}`, "--infer-market-prices", "-O", "json"]),
     run(["print", "-O", "json"]),
     run(["bal", "assets", "liabilities", "-D", "--historical", `--value=end,${home}`, "--infer-market-prices", "-O", "csv", "--layout=tidy"]),

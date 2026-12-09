@@ -159,7 +159,17 @@ export class Agent {
           execute: (args, api, ctx) => {
             const path = (args as { path?: unknown }).path;
             if (typeof path !== "string") return base.execute(args, api, ctx);
-            return withFileLock(resolve(ledger.root, path), () => base.execute(args, api, ctx));
+            const file = resolve(ledger.root, path);
+            return withFileLock(file, async () => {
+              const result = await base.execute(args, api, ctx);
+              if (!file.endsWith(".journal") || "kind" in result) return result;
+              // The same checks the build runs, so a mistake is fixed now, not found
+              // when the ledger stops updating.
+              const problem = await ledger.check();
+              if (!problem) return result;
+              const text = `The ledger no longer passes its checks, so the app will not update until it does. Fix this before anything else:\n${problem.replaceAll(`${ledger.root}/`, "")}`;
+              return { ...result, output: [...(result.output ?? []), { type: "text" as const, text }] };
+            });
           },
         })),
       );

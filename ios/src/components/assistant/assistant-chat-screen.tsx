@@ -35,6 +35,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BorderBeam } from '@/components/assistant/border-beam';
 import { Markdown } from '@/components/assistant/markdown';
+import { PhotoViewer } from '@/components/assistant/photo-viewer';
 import { AppColors } from '@/constants/theme';
 import { attachmentSource, dabloonsApi } from '@/lib/api';
 import {
@@ -413,18 +414,28 @@ function Message({ message }: { message: ChatMessage }) {
 
 const isImage = (mimeType: string) => mimeType.startsWith('image/') && mimeType !== 'image/heic';
 
-/** What a message was sent with: photos as thumbnails, other files as chips. */
+/** What a message was sent with: photos as thumbnails (a tap opens them full screen), other files as chips. */
 function SentAttachments({ attachments }: { attachments: ChatAttachment[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const photos = attachments
+    .filter((attachment) => isImage(attachment.mimeType))
+    .map((attachment) => ({
+      key: attachment.id,
+      name: attachment.name,
+      source: attachment.uri ? { uri: attachment.uri } : attachmentSource(attachment.id),
+    }));
   return (
     <View style={styles.sentAttachments}>
+      {open !== null ? <PhotoViewer onClose={() => setOpen(null)} photos={photos} start={open} /> : null}
       {attachments.map((attachment) =>
         isImage(attachment.mimeType) ? (
-          <Image
+          <Pressable
             accessibilityLabel={`Photo ${attachment.name}`}
+            accessibilityRole="imagebutton"
             key={attachment.id}
-            source={attachment.uri ? { uri: attachment.uri } : attachmentSource(attachment.id)}
-            style={styles.sentImage}
-          />
+            onPress={() => setOpen(photos.findIndex((photo) => photo.key === attachment.id))}>
+            <Image source={photos.find((photo) => photo.key === attachment.id)!.source} style={styles.sentImage} />
+          </Pressable>
         ) : (
           <FileChip key={attachment.id} mimeType={attachment.mimeType} name={attachment.name} size={attachment.size} />
         ),
@@ -435,12 +446,22 @@ function SentAttachments({ attachments }: { attachments: ChatAttachment[] }) {
 
 /** The attachments waiting in the composer, each with a button to take it out. */
 function Drafts({ drafts, onRemove }: { drafts: DraftAttachment[]; onRemove: (key: string) => void }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const photos = drafts
+    .filter((draft) => draft.image && isImage(draft.mimeType))
+    .map((draft) => ({ key: draft.key, name: draft.name, source: { uri: draft.uri } }));
   return (
     <ScrollView contentContainerStyle={styles.drafts} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
+      {open !== null ? <PhotoViewer onClose={() => setOpen(null)} photos={photos} start={open} /> : null}
       {drafts.map((draft) => (
         <View key={draft.key} style={styles.draft}>
           {draft.image && isImage(draft.mimeType) ? (
-            <Image accessibilityLabel={`Photo ${draft.name}`} source={{ uri: draft.uri }} style={styles.draftImage} />
+            <Pressable
+              accessibilityLabel={`Photo ${draft.name}`}
+              accessibilityRole="imagebutton"
+              onPress={() => setOpen(photos.findIndex((photo) => photo.key === draft.key))}>
+              <Image source={{ uri: draft.uri }} style={styles.draftImage} />
+            </Pressable>
           ) : (
             <FileChip mimeType={draft.mimeType} name={draft.name} size={draft.size} />
           )}

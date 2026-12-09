@@ -27,7 +27,7 @@ import { connectorExtension } from "./connector-tools.ts";
 import { ConnectorError, ConnectorHost } from "./connectors.ts";
 import { CredentialStore } from "./credentials.ts";
 import { DeviceRegistry, PairingError, type Device } from "./devices.ts";
-import { EditError } from "./journal.ts";
+import { approveTransaction, EditError } from "./journal.ts";
 import { InstructionsConflict, readInstructions, useInstructions, writeInstructions } from "./instructions.ts";
 import { Ledger, type Snapshot } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
@@ -85,6 +85,7 @@ export async function serve(options: ServeOptions): Promise<void> {
   const agent = await Agent.open({ dataDir, ledger, notifier, credentials });
 
   // A push for each transaction the queue gains, in journal order; iOS stacks them.
+  // Its buttons (category "review") approve it or comment on it without opening the app.
   ledger.onChange((previous, next) => {
     if (!previous) return;
     const added = pendingTransactions(next).filter((transaction) => !previous.pending.has(transaction.revision));
@@ -94,7 +95,14 @@ export async function serve(options: ServeOptions): Promise<void> {
     void (async () => {
       for (const transaction of added) {
         await notifier
-          .send({ ...reviewNotice(transaction, waiting, settings), badge: waiting, url: "dabloons://queue", threadId: "review" })
+          .send({
+            ...reviewNotice(transaction, waiting, settings),
+            badge: waiting,
+            url: "dabloons://queue",
+            threadId: "review",
+            category: "review",
+            data: { id: transaction.id, revision: transaction.revision },
+          })
           .catch((error) => log.warn(`push notification failed: ${error}`));
       }
     })();
@@ -203,6 +211,16 @@ export async function serve(options: ServeOptions): Promise<void> {
       if (error instanceof HttpError) throw error;
       throw new HttpError(400, `SQL error: ${(error as Error).message}`);
     }
+  });
+
+  // Approve a pending transaction (as the protocol's confirm): for a notification's
+  // Approve button, which has seconds in the background, too few to open the socket.
+  app.post<{ Body: { id?: string; revision?: string } }>("/v1/transactions/confirm", async (request, reply) => {
+    const { id, revision } = request.body ?? {};
+    const device = request.device!;
+    const approved = await approveTransaction(ledger, text(id, "id"), text(revision, "revision"));
+    log.info(`${device.name} (${device.id}) confirmed ${approved.header} (${approved.file}:${approved.line}) from a notification`);
+    return reply.status(204).send();
   });
 
   // A comment from the review: the agent acts on it in the background; answers at once.

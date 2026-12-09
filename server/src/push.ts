@@ -13,7 +13,17 @@ import { connect, type ClientHttp2Session } from "node:http2";
 
 import type { DeviceRegistry, PushEnvironment } from "./devices.ts";
 import { log } from "./log.ts";
-export type PushMessage = { title: string; body: string; badge?: number; url?: string; threadId?: string };
+export type PushMessage = {
+  title: string;
+  body: string;
+  badge?: number;
+  url?: string;
+  threadId?: string;
+  /** The app's notification category, for its buttons ("review": Approve, Comment…). */
+  category?: string;
+  /** More top-level payload keys for the app (a review push: the transaction's id and revision). */
+  data?: Record<string, string>;
+};
 type PushResult = { token: string; status: number; reason?: string };
 
 const APNS_HOSTS: Record<PushEnvironment, string> = {
@@ -69,7 +79,8 @@ export class Notifier {
     const aps: Record<string, unknown> = { alert: { title: message.title, body: message.body }, sound: "default" };
     if (message.badge !== undefined) aps.badge = message.badge;
     if (message.threadId) aps["thread-id"] = message.threadId;
-    return { aps, ...(message.url ? { url: message.url } : {}) };
+    if (message.category) aps.category = message.category;
+    return { aps, ...message.data, ...(message.url ? { url: message.url } : {}) };
   }
 
   /** Send to every registered device; drops tokens Apple says are gone. Returns how many were delivered. */

@@ -74,6 +74,25 @@ export function serverKey(url: string): string {
 }
 
 const tokenKey = (url: string) => `token.${serverKey(url)}`;
+// Readable after the first unlock since boot, so a notification's buttons work
+// on the lock screen too (the default is only while unlocked).
+const TOKEN_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+const TOKEN_ACCESS_KEY = 'dabloons.tokenAccess';
+
+/**
+ * Store a token saved before TOKEN_OPTIONS again with them (an update keeps the
+ * old access, so it goes and comes back). Run once, while the app is open.
+ */
+export async function upgradeTokenAccess(): Promise<void> {
+  if (!state || Storage.getItemSync(TOKEN_ACCESS_KEY) === 'after-first-unlock') return;
+  const key = tokenKey(state.url);
+  const token = SecureStore.getItem(key);
+  if (token) {
+    await SecureStore.deleteItemAsync(key);
+    SecureStore.setItem(key, token, TOKEN_OPTIONS);
+  }
+  Storage.setItemSync(TOKEN_ACCESS_KEY, 'after-first-unlock');
+}
 
 /** This device's token for the server, or null when it is not paired. */
 export function serverToken(): string | null {
@@ -177,6 +196,6 @@ export async function pairServer(url: string, code: string): Promise<void> {
     throw new Error(body?.detail || (response.status === 404 ? 'This server is too old to pair; update it' : `Pairing failed (${response.status})`));
   }
   if (state && state.url !== url) deleteToken(state.url);
-  SecureStore.setItem(tokenKey(url), body.token);
+  SecureStore.setItem(tokenKey(url), body.token, TOKEN_OPTIONS);
   save({ url, name: body.server?.name, deviceId: body.device?.id });
 }

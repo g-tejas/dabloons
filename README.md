@@ -27,6 +27,11 @@ thing that writes them. It does five things:
 1. **Serves the ledger.** It builds `finance.sqlite` from the journals in memory
    whenever a file changes; the app downloads it and queries it on the phone
    (`DABLOONS_PUBLISH_SQLITE` also writes it to disk, e.g. for Grafana).
+   Each build runs `hledger check` first, as strict as the journal asks:
+   declaring accounts (`account ...`) turns on hledger's strict mode, declaring
+   tags (`tag ...`) the tags check. A failing check keeps the last good ledger
+   and alerts every device; the agent also gets the failure back from the edit
+   that caused it, so it can fix it straight away.
 2. **Speaks the dabloons protocol** with every paired device: one WebSocket each,
    JSON messages both ways (below). Devices pair with a one-time code.
 3. **Hosts the ledger agent.** A [pi-durable](https://www.npmjs.com/package/@earendil-works/pi-durable)

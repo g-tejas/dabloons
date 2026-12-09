@@ -16,7 +16,7 @@ import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { log } from "../log.ts";
-import { build, hledger, LedgerError } from "./build.ts";
+import { build, checkLedger, hledger, LedgerError } from "./build.ts";
 import { readSettings, settingsPath } from "../settings.ts";
 
 export class Snapshot {
@@ -97,6 +97,17 @@ export class Ledger {
 
   get root(): string {
     return dirname(this.journal);
+  }
+
+  /** The build's checks on the journal as it is now: hledger's message for the first failure, or null. */
+  async check(): Promise<string | null> {
+    try {
+      await checkLedger(this.bin, this.journal);
+      return null;
+    } catch (error) {
+      if (error instanceof LedgerError) return error.message;
+      throw error;
+    }
   }
 
   /** Called after every new snapshot (not for failed builds). */

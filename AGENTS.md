@@ -13,7 +13,7 @@ This is the source of truth for agents working in this repository. Start here, i
 - The compact bottom tab bar belongs only on the five main destinations, in this order: Home, Transactions, Review, AI, and Accounts. The AI destination is now the chat surface itself, so it keeps the bar while composing or viewing a conversation. Hide the bar on review queues, transaction details, editing screens, and full-screen flows.
 - Keep controls accessible. Add stable accessibility labels/identifiers to interactive elements so an agent can inspect and operate them without guessing coordinates.
 - Pending (`!`) transactions in the journal are the review queue; anything the agent adds or edits lands as `!`, and only the user removes it (approving in the app). Other edits from the app go through the agent (AI tab).
-- Every journal change must keep `hledger check` passing.
+- Every journal change must keep the build's checks passing (`checkLedger` in `server/src/ledger/build.ts`: `hledger check`, plus `-s` when the journal declares accounts and `tags` when it declares tags). The agent's edit/write tools run them after every journal edit and return any failure.
 - Do not hand-edit or delete journal data to make a UI test pass.
 - Never silently change the Expo SDK, React Native version, native dependencies, bundle identifier, or accounting semantics as part of an unrelated feature.
 

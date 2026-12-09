@@ -73,32 +73,26 @@ export function serverKey(url: string): string {
   return hash.toString(36);
 }
 
-const tokenKey = (url: string) => `token.${serverKey(url)}`;
-// Readable after the first unlock since boot, so a notification's buttons work
-// on the lock screen too (the default is only while unlocked).
+// The token is readable after the first unlock since boot, so a notification's
+// buttons work on the lock screen too (the Keychain default is only while
+// unlocked). The Keychain keeps an item's access on update, so tokens saved
+// before are under the old key, moved on first read: the new copy is written
+// before the old one goes, so there is never a moment without one.
+const tokenKey = (url: string) => `token.lock.${serverKey(url)}`;
+const oldTokenKey = (url: string) => `token.${serverKey(url)}`;
 const TOKEN_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
-const TOKEN_ACCESS_KEY = 'dabloons.tokenAccess';
-
-/**
- * Store a token saved before TOKEN_OPTIONS again with them (an update keeps the
- * old access, so it goes and comes back). Run once, while the app is open.
- */
-export async function upgradeTokenAccess(): Promise<void> {
-  if (!state || Storage.getItemSync(TOKEN_ACCESS_KEY) === 'after-first-unlock') return;
-  const key = tokenKey(state.url);
-  const token = SecureStore.getItem(key);
-  if (token) {
-    await SecureStore.deleteItemAsync(key);
-    SecureStore.setItem(key, token, TOKEN_OPTIONS);
-  }
-  Storage.setItemSync(TOKEN_ACCESS_KEY, 'after-first-unlock');
-}
 
 /** This device's token for the server, or null when it is not paired. */
 export function serverToken(): string | null {
   if (!state) return null;
   try {
-    return SecureStore.getItem(tokenKey(state.url)) || null;
+    const token = SecureStore.getItem(tokenKey(state.url), TOKEN_OPTIONS);
+    if (token !== null) return token || null;
+    const old = SecureStore.getItem(oldTokenKey(state.url));
+    if (!old) return null;
+    SecureStore.setItem(tokenKey(state.url), old, TOKEN_OPTIONS);
+    SecureStore.deleteItemAsync(oldTokenKey(state.url)).catch(() => undefined);
+    return old;
   } catch {
     return null;
   }
@@ -106,12 +100,14 @@ export function serverToken(): string | null {
 
 function deleteToken(url: string) {
   // Blank at once (reads are synchronous), then gone.
-  try {
-    SecureStore.setItem(tokenKey(url), '');
-  } catch {
-    // Not important.
+  for (const key of [tokenKey(url), oldTokenKey(url)]) {
+    try {
+      SecureStore.setItem(key, '', TOKEN_OPTIONS);
+    } catch {
+      // Not important.
+    }
+    SecureStore.deleteItemAsync(key).catch(() => undefined);
   }
-  SecureStore.deleteItemAsync(tokenKey(url)).catch(() => undefined);
 }
 
 /** The server no longer knows this device: its token goes and the app asks to pair again (same URL filled in). */

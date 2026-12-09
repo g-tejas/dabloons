@@ -143,7 +143,11 @@ export class DeviceRegistry {
     return removed;
   }
 
+  /** One device per APNs token: a phone paired again takes it from its old entry, so pushes do not come twice. */
   setPush(id: string, push: Device["push"]): void {
+    const file = this.#read();
+    const others = push ? file.devices.filter((d) => d.id !== id && d.push?.token === push.token) : [];
+    if (others.length) this.#write({ ...file, devices: file.devices.map((d) => (others.includes(d) ? { ...d, push: undefined } : d)) });
     this.#update(id, (d) => ({ ...d, push }));
   }
 

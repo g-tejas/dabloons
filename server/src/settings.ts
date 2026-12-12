@@ -17,6 +17,10 @@
  *             push notifications; an account without one shows as written
  *   model     the agent's model, an OpenRouter model ID (applies to its
  *             next request)                                           "anthropic/claude-opus-5.5"
+ *   connectors  the connectors that are on, by name (file name without
+ *             .ts); the rest stay off. Kept apart from the settings above:
+ *             the app switches them one at a time (connectorsOn,
+ *             setConnectorsOn) and Preferences never sends them.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -94,7 +98,7 @@ export function settingsPath(): string {
 }
 
 /** The file as written (only what differs from the defaults), `{}` if there is none. */
-function readFile(): { text: string; overrides: Partial<Settings> } {
+function readFile(): { text: string; overrides: Partial<Settings>; connectors?: string[] } {
   if (!path || !existsSync(path)) return { text: "", overrides: {} };
   const text = readFileSync(path, "utf8");
   let parsed: unknown;
@@ -103,7 +107,44 @@ function readFile(): { text: string; overrides: Partial<Settings> } {
   } catch (error) {
     throw new SettingsError(`${path} is not valid JSON: ${error instanceof Error ? error.message : error}`);
   }
-  return { text, overrides: validate(parsed) };
+  const { connectors, rest } = splitConnectors(parsed);
+  return { text, overrides: validate(rest), connectors };
+}
+
+/** Takes `connectors` out of the file's object (validated); the rest is the settings. */
+function splitConnectors(value: unknown): { connectors?: string[]; rest: unknown } {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !("connectors" in value)) return { rest: value };
+  const { connectors, ...rest } = value as Record<string, unknown>;
+  if (!Array.isArray(connectors) || connectors.some((name) => typeof name !== "string" || !CONNECTOR.test(name))) {
+    throw new SettingsError("connectors must be a list of connector names (their file names without .ts)");
+  }
+  return { connectors: [...new Set(connectors as string[])].sort(), rest };
+}
+
+const CONNECTOR = /^[\w.-]{1,100}$/;
+
+/**
+ * The connectors that are on, or undefined when the file has no `connectors`
+ * yet (the host then turns on the ones that were running before the list
+ * existed). Throws if the file does not parse.
+ */
+export function connectorsOn(): string[] | undefined {
+  return readFile().connectors;
+}
+
+/** Save the list of connectors that are on, keeping the rest of the file as it is. */
+export function setConnectorsOn(names: string[]): void {
+  if (!path) throw new SettingsError("No settings file configured", 500);
+  const { text } = readFile();
+  const file = text.trim() ? (JSON.parse(text) as Record<string, unknown>) : {};
+  write({ ...file, connectors: [...new Set(names)].sort() });
+}
+
+/** Write the file atomically, with lists of names on one line so it stays short. */
+function write(content: Record<string, unknown>): void {
+  const body = `${JSON.stringify(content, null, 2).replace(/\[\s+((?:"(?:[^"\\]|\\.)*",?\s*)+)\]/g, (_, items: string) => `[${items.trim().split(/,\s+/).join(", ")}]`)}\n`;
+  writeFileSync(`${path}.tmp`, body);
+  renameSync(`${path}.tmp`, path);
 }
 
 /** The settings in effect: the file over the defaults. A broken file falls back to the defaults. */
@@ -135,13 +176,11 @@ export function settingsDoc(): SettingsDoc {
  */
 export function writeSettings(settings: unknown, version: string): SettingsDoc {
   if (!path) throw new SettingsError("No settings file configured", 500);
-  const { text } = readFile();
+  const { text, connectors } = readFile();
   if (versionOf(text) !== version) throw new SettingsError("The settings changed since you opened them", 409);
-  const full = merge(validate(settings));
-  // Lists of names on one line, so the file stays short.
-  const body = `${JSON.stringify(minimal(full), null, 2).replace(/\[\s+((?:"(?:[^"\\]|\\.)*",?\s*)+)\]/g, (_, items: string) => `[${items.trim().split(/,\s+/).join(", ")}]`)}\n`;
-  writeFileSync(`${path}.tmp`, body);
-  renameSync(`${path}.tmp`, path);
+  // `connectors` is not the app's to send here: the file's list stays.
+  const full = merge(validate(splitConnectors(settings).rest));
+  write({ ...minimal(full), ...(connectors ? { connectors } : {}) });
   return settingsDoc();
 }
 

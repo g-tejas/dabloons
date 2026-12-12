@@ -9,10 +9,11 @@ The files next to this guide are the ones that come with dabloons; the first
 start copies them into the connectors directory, and from then on those copies
 are the user's like any other.
 
-The server loads every file at startup and again as soon as one is saved, so a
-new or changed connector runs at once. It appears in the app under Settings →
-Connectors with a field for each credential it declares; it runs once every
-required credential is set. `fastmail.ts` (push + polling) and
+The server loads every file at startup and again as soon as one is saved. It
+appears in the app under Settings → Connectors with an on/off switch and a
+field for each credential it declares. A new connector starts off: it runs
+once the user turns it on (saving a credential in the app does that; the list
+is `connectors` in the settings file) and every required credential is set. `fastmail.ts` (push + polling) and
 `ibkr.ts` (a daily report, agent tools, prices) are complete examples, and
 `yahoo.ts` is one that needs no agent at all: it only writes prices into the ledger
 (`appendPrices` from `dabloons/connector`) and returns no items.

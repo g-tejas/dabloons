@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { AppColors } from '@/constants/theme';
 import type { ConnectorStatus, CredentialField } from '@/lib/protocol';
@@ -11,8 +11,9 @@ import { useDabloons } from '@/state/dabloons';
 
 /**
  * One connector (or the AI agent's settings): what it does, how it is doing,
- * and a field per credential it declares. Secret ones are write-only: the app
- * only learns whether they are set. Saving sends just the fields that changed.
+ * an on/off switch, and a field per credential it declares. Secret ones are
+ * write-only: the app only learns whether they are set. Saving sends just the
+ * fields that changed, and turns the connector on.
  */
 export default function ConnectorScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
@@ -35,7 +36,9 @@ export default function ConnectorScreen() {
 }
 
 function ConnectorForm({ connector }: { connector: ConnectorStatus }) {
-  const { configureConnector } = useDabloons();
+  const { configureConnector, switchConnector } = useDabloons();
+  // The switch's position while the server has not answered yet.
+  const [switching, setSwitching] = useState<boolean | null>(null);
   // Only what the user typed; untouched fields are not sent.
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -57,9 +60,34 @@ function ConnectorForm({ connector }: { connector: ConnectorStatus }) {
     }
   }
 
+  async function turn(on: boolean) {
+    setSwitching(on);
+    setMessage(null);
+    try {
+      await switchConnector(connector.name, on);
+    } catch (cause) {
+      setMessage({ ok: false, text: cause instanceof Error ? cause.message : 'Could not switch it' });
+    } finally {
+      setSwitching(null);
+    }
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {connector.description ? <Text style={styles.body}>{connector.description}</Text> : null}
+      {connector.on !== undefined && connector.name !== 'agent' ? (
+        <View style={styles.switchRow}>
+          <Text style={styles.label}>On</Text>
+          <Switch
+            accessibilityLabel={`${connector.label} on`}
+            disabled={switching !== null}
+            onValueChange={(on) => void turn(on)}
+            testID="connector-switch"
+            trackColor={{ true: AppColors.positive }}
+            value={switching ?? connector.on}
+          />
+        </View>
+      ) : null}
       <View style={styles.statusRow}>
         <Ionicons
           color={connector.ok && connector.enabled ? AppColors.positive : connector.enabled ? AppColors.danger : AppColors.textTertiary}
@@ -136,6 +164,17 @@ const styles = StyleSheet.create({
   content: { gap: 12, padding: 20, paddingBottom: 60 },
   body: { color: AppColors.textSecondary, fontSize: 15, lineHeight: 22, paddingHorizontal: 20 },
   statusRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+  switchRow: {
+    alignItems: 'center',
+    backgroundColor: AppColors.surface,
+    borderColor: AppColors.border,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
   status: { color: AppColors.textSecondary, flex: 1, fontSize: 13, fontWeight: '600' },
   bad: { color: AppColors.danger },
   section: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1, marginTop: 10 },

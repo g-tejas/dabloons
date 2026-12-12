@@ -107,7 +107,8 @@ types are ignored, so either side can add messages.
 | server → app | `ack` / `error` | `{}` / `{code, message}` (`not_found`, `conflict`, `invalid`, `unavailable`, `unknown_type`) |
 | app → server | `hello` | `{app, protocol, push?: {token, environment}}`: the APNs token |
 | app → server | `confirm` | `{id, revision}`: remove the `!` (`conflict` if the transaction changed) |
-| app → server | `connector.configure` | `{name, values}`: set credentials (`""` removes one); `name` `agent` for the agent's key |
+| app → server | `connector.configure` | `{name, values}`: set credentials (`""` removes one), which turns the connector on; `name` `agent` for the agent's key |
+| app → server | `connector.switch` | `{name, on}`: turn a connector on or off (settings `connectors`) |
 
 Every change goes to every connected device. The app keeps confirms until they
 are answered and sends them again after a reconnect.
@@ -174,7 +175,7 @@ Everything of yours that is not the ledger lives in one home directory, like
 
 ```
 ~/.dabloons/
-├─ settings.json  currency, account groups, emojis, names, model  --cfg, DABLOONS_CFG
+├─ settings.json  currency, groups, emojis, names, model, connectors on  --cfg, DABLOONS_CFG
 ├─ agent.md       the agent's instructions and memory   --agent-md, DABLOONS_AGENT_MD
 ├─ connectors/    every connector, one .ts file each     --connectors, DABLOONS_CONNECTORS_DIR
 ├─ data/          conversations, devices, connector state  --data, DABLOONS_DATA_DIR

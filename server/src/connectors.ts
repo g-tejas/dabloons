@@ -10,7 +10,10 @@
  * agent should see it. The host (below) does everything else, the same way for
  * every connector:
  *
- *   credentials (set in the app)  → the connector is on once every required one is set
+ *   on (settings `connectors`)    → only the connectors the user turned on run;
+ *                                  a new one starts off, and saving its
+ *                                  credentials in the app turns it on
+ *   credentials (set in the app)  → it runs once every required one is set too
  *   wake (startup, every `everyMinutes`, or the connector's own `watch` push)
  *     → fetch(cursor)            new items since the last cursor
  *     → key / filter             drop repeats and items that need no agent
@@ -33,7 +36,7 @@
  *
  * server/connectors/README.md is the guide for writing one.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unwatchFile, watch, watchFile, writeFileSync } from "node:fs";
 import { isBuiltin, registerHooks } from "node:module";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -45,6 +48,7 @@ import type { CredentialStore } from "./credentials.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import type { Notifier, PushMessage } from "./push.ts";
+import { connectorsOn, setConnectorsOn, settingsPath } from "./settings.ts";
 
 /** One credential a connector needs; the app shows a field for it. */
 /** The user's settings (home currency, ...) and writing market prices into the ledger, for connectors. */
@@ -132,7 +136,9 @@ export type ConnectorStatus = {
   name: string;
   label: string;
   description: string;
-  /** Every required credential is set, so it runs. */
+  /** The user turned it on (settings `connectors`). */
+  on: boolean;
+  /** On, and every required credential is set, so it runs. */
   enabled: boolean;
   ok: boolean;
   /** Last successful fetch. */
@@ -363,6 +369,9 @@ export class ConnectorHost {
   #last = "";
   #watcher: { close(): void } | undefined;
   #reloads = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The connectors that are on; undefined without a settings file, where the credentials alone decide. */
+  #on: Set<string> | undefined;
+  #settings = "";
 
   constructor(dir: string, host: Omit<Host, "onStatus">, credentials: CredentialStore) {
     this.dir = resolve(dir);
@@ -379,7 +388,23 @@ export class ConnectorHost {
       log.info(`Started ${this.dir} with ${examples.join(", ")}`);
     }
     resolveFromServer(this.dir);
-    for (const file of readdirSync(this.dir)) if (isConnectorFile(file)) await this.#load(file);
+    this.#readOn();
+    for (const file of readdirSync(this.dir)) if (isConnectorFile(file)) await this.#load(file, false);
+    if (!this.#on && settingsPath()) {
+      // The first start with the list: the ones that would have run (their credentials are set) stay on.
+      const names = [...this.#loaded.values()].filter((loaded) => loaded.connector && this.#values(loaded.name, loaded.connector)).map((loaded) => loaded.name);
+      try {
+        setConnectorsOn(names);
+        this.#on = new Set(names);
+        log.info(`connectors on: ${names.join(", ") || "none"} (settings \`connectors\`)`);
+      } catch (error) {
+        log.warn(`could not save which connectors are on: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+    for (const loaded of this.#loaded.values()) this.#startRunner(loaded);
+    // The list can be edited by hand (or by the agent) too.
+    this.#settings = settingsPath();
+    if (this.#settings) watchFile(this.#settings, { interval: 2000 }, () => this.#syncOn());
     this.#watcher = watch(this.dir, (_event, file) => {
       if (!file || !isConnectorFile(String(file))) return;
       const name = String(file);
@@ -389,8 +414,49 @@ export class ConnectorHost {
     this.#emit();
   }
 
-  /** (Re)load one file: stop what ran, import it fresh, start it if it has its credentials. */
-  async #load(file: string): Promise<void> {
+  #isOn(name: string): boolean {
+    return this.#on?.has(name) ?? true;
+  }
+
+  /** Read the list of connectors that are on from the settings; a file that does not parse keeps the last one. */
+  #readOn(): void {
+    try {
+      const names = connectorsOn();
+      if (names) this.#on = new Set(names);
+    } catch (error) {
+      log.warn(`connectors: ${error instanceof Error ? error.message : error}; keeping the last list of what is on`);
+    }
+  }
+
+  /** The settings file changed: start or stop the connectors whose switch moved. */
+  #syncOn(): void {
+    const before = this.#on;
+    this.#readOn();
+    for (const loaded of [...this.#loaded.values()]) {
+      if ((before?.has(loaded.name) ?? true) !== this.#isOn(loaded.name)) void this.#load(loaded.file);
+    }
+  }
+
+  /** Turn a connector on or off (the app's switch). */
+  switch(name: string, on: boolean): void {
+    const loaded = this.#loaded.get(name);
+    if (!loaded) throw new ConnectorError(`No connector ${name}`, 404);
+    if (this.#isOn(name) === on) return;
+    this.#saveOn(name, on);
+    void this.#load(loaded.file);
+  }
+
+  #saveOn(name: string, on: boolean): void {
+    if (!this.#on) throw new ConnectorError("The server has no settings file (--cfg) to keep which connectors are on", 500);
+    const next = new Set(this.#on);
+    if (on) next.add(name);
+    else next.delete(name);
+    setConnectorsOn([...next]);
+    this.#on = next;
+  }
+
+  /** (Re)load one file: stop what ran, import it fresh, start it if it is on and has its credentials. */
+  async #load(file: string, start = true): Promise<void> {
     const name = basename(file, ".ts");
     const previous = this.#loaded.get(name);
     previous?.runner?.stop();
@@ -418,7 +484,7 @@ export class ConnectorHost {
       this.#emit();
       return;
     }
-    this.#startRunner(loaded);
+    if (start) this.#startRunner(loaded);
     this.#emit();
   }
 
@@ -435,6 +501,10 @@ export class ConnectorHost {
   #startRunner(loaded: Loaded): void {
     const { name, connector } = loaded;
     if (!connector) return;
+    if (!this.#isOn(name)) {
+      log.info(`${name}: off`);
+      return;
+    }
     const values = this.#values(name, connector);
     if (!values) {
       log.info(`${name}: waiting for its credentials`);
@@ -464,7 +534,7 @@ export class ConnectorHost {
     log.info(`${name}: on${connector.everyMinutes ? `, every ${connector.everyMinutes} min` : ""}${connector.watch ? ", with push" : ""}`);
   }
 
-  /** Set credentials from the app (an empty value removes one) and restart the connector with them. */
+  /** Set credentials from the app (an empty value removes one) and restart the connector with them; setting one turns it on. */
   configure(name: string, values: Credentials): void {
     const loaded = this.#loaded.get(name);
     if (!loaded?.connector) throw new ConnectorError(`No connector ${name}`, 404);
@@ -473,6 +543,10 @@ export class ConnectorHost {
     if (unknown.length) throw new ConnectorError(`${name} has no credential ${unknown.join(", ")}`, 422);
     this.#credentials.set(name, values);
     log.info(`${name}: credentials updated (${Object.keys(values).join(", ")})`);
+    if (this.#on && !this.#isOn(name) && Object.values(values).some(Boolean)) {
+      this.#saveOn(name, true);
+      log.info(`${name}: turned on`);
+    }
     void this.#load(loaded.file);
   }
 
@@ -511,6 +585,7 @@ export class ConnectorHost {
           name,
           label: connector?.label ?? name,
           description: connector?.description ?? "",
+          on: this.#isOn(name),
           enabled: Boolean(loaded.runner),
           ok: !error,
           lastSync: state.lastSync ?? null,
@@ -541,6 +616,7 @@ export class ConnectorHost {
 
   stop(): void {
     this.#watcher?.close();
+    if (this.#settings) unwatchFile(this.#settings);
     for (const loaded of this.#loaded.values()) loaded.runner?.stop();
   }
 }

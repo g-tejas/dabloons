@@ -38,7 +38,9 @@ export type ConnectorStatus = {
   name: string;
   label: string;
   description: string;
-  /** Every required credential is set, so it runs. */
+  /** The user turned it on (servers from before the switch leave it out: on). */
+  on?: boolean;
+  /** On, and every required credential is set, so it runs. */
   enabled: boolean;
   ok: boolean;
   lastSync: string | null;
@@ -135,8 +137,17 @@ export class DabloonsConnection {
 
   /** Set a connector's credentials (an empty value removes one); resolves when the server has them. Not queued: needs a connection. */
   configureConnector(name: string, values: Record<string, string>): Promise<void> {
+    return this.#connectorRequest('connector.configure', { name, values });
+  }
+
+  /** Turn a connector on or off; resolves when the server has done it. Not queued: needs a connection. */
+  switchConnector(name: string, on: boolean): Promise<void> {
+    return this.#connectorRequest('connector.switch', { name, on });
+  }
+
+  #connectorRequest(type: string, data: Record<string, unknown>): Promise<void> {
     if (!this.#open) return Promise.reject(new Error('Not connected to the server'));
-    const message: Outgoing = { id: `k${Date.now().toString(36)}${(this.#seq++).toString(36)}`, type: 'connector.configure', data: { name, values } };
+    const message: Outgoing = { id: `k${Date.now().toString(36)}${(this.#seq++).toString(36)}`, type, data };
     const done = new Promise<void>((resolve, reject) => this.#waiting.set(message.id, { resolve, reject }));
     this.#send(message);
     return done;

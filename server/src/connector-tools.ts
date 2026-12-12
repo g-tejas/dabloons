@@ -17,7 +17,7 @@ export function connectorExtension(host: ConnectorHost) {
   const list = defineTool({
     name: "connectors_status",
     description:
-      "Every connector in the connectors directory: whether it loads, whether its credentials are set (and so whether it runs), " +
+      "Every connector in the connectors directory: whether it loads, whether the user turned it on, whether its credentials are set (it runs when both are), " +
       "its last fetch, error, and queue. Secret values are never shown.",
     parameters: obj({}),
     execute: async () => ({
@@ -47,7 +47,7 @@ export function connectorExtension(host: ConnectorHost) {
     sections: [
       section(
         "connectors",
-        () => `- Connectors bring outside data (email, a brokerage, a bank's API, ...) to you as automatic runs. Each is one TypeScript file in ${host.dir}; it is loaded as soon as you save it. When the user wants a new source, write one: read ${guide} first, copy the shape of an existing connector, declare the credentials it needs (never put keys in the file), then run connector_test. The user sets the credentials in the app (Settings → Connectors); tell them which ones and where to get them. connectors_status shows every connector's state.`,
+        () => `- Connectors bring outside data (email, a brokerage, a bank's API, ...) to you as automatic runs. Each is one TypeScript file in ${host.dir}; it is loaded as soon as you save it. When the user wants a new source, write one: read ${guide} first, copy the shape of an existing connector, declare the credentials it needs (never put keys in the file), then run connector_test. A new connector starts off. The user sets the credentials in the app (Settings → Connectors), which also turns it on; one without credentials has an on/off switch there. Tell them which credentials and where to get them. connectors_status shows every connector's state.`,
         { tag: false },
       ),
     ],

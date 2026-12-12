@@ -76,6 +76,8 @@ type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
   alerts: ServerAlert[];
   /** Set a connector's credentials ('' removes one). */
   configureConnector: (name: string, values: Record<string, string>) => Promise<void>;
+  /** Turn a connector on or off. */
+  switchConnector: (name: string, on: boolean) => Promise<void>;
   refresh: () => Promise<void>;
   clearError: () => void;
   /** Sends the confirm (kept until the server answers) and returns at once; settles when the server has done it. */
@@ -261,6 +263,12 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     return connection.configureConnector(name, values);
   }, []);
 
+  const switchConnector = useCallback((name: string, on: boolean): Promise<void> => {
+    const connection = connectionRef.current;
+    if (!connection) return Promise.reject(new Error('Not connected to a server'));
+    return connection.switchConnector(name, on);
+  }, []);
+
   const approveTransaction = useCallback((transaction: Transaction): Promise<void> => {
     const connection = connectionRef.current;
     if (!connection) return Promise.reject(new Error('Not connected to a server'));
@@ -290,11 +298,12 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       connectors,
       alerts,
       configureConnector,
+      switchConnector,
       refresh,
       clearError: () => setError(null),
       approveTransaction,
     }),
-    [alerts, approveTransaction, configureConnector, connectors, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
+    [alerts, approveTransaction, configureConnector, connectors, switchConnector, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
   );
 
   return <DabloonsContext.Provider value={value}>{children}</DabloonsContext.Provider>;

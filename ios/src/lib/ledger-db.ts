@@ -324,21 +324,19 @@ export type MonthSpend = {
   daysInMonth: number;
   /** Spend on each day of this month up to today (index 0 is the 1st). */
   thisMonth: number[];
-  /** Spend on each day of last month. */
-  lastMonth: number[];
+  /** Spend on each day of the 3 months before this one, oldest first. */
+  previous: number[][];
   /** This month so far by expense category (expenses:x), largest first. */
   categories: { name: string; amount: number }[];
-  /** Average spend of the last 3 full months. */
-  average: number;
 };
 
 /** Reconciled spending for the expense widgets, as of `today` (YYYY-MM-DD). */
 export async function loadMonthSpend(db: SQLiteDatabase, today: string): Promise<MonthSpend> {
-  const [days, categories, average] = await Promise.all([
+  const [days, categories] = await Promise.all([
     db.getAllAsync<{ date: string; spend: number }>(
       `WITH ${LEDGER_CTES}
        SELECT date, sum(spend) AS spend FROM txn
-       WHERE mark <> '!' AND spend > 0 AND date BETWEEN date(?1, 'start of month', '-1 month') AND ?1
+       WHERE mark <> '!' AND spend > 0 AND date BETWEEN date(?1, 'start of month', '-3 months') AND ?1
        GROUP BY date`,
       today,
     ),
@@ -349,25 +347,21 @@ export async function loadMonthSpend(db: SQLiteDatabase, today: string): Promise
        GROUP BY category ORDER BY amount DESC`,
       today,
     ),
-    db.getFirstAsync<{ average: number }>(
-      `WITH ${LEDGER_CTES}
-       SELECT coalesce(sum(spend), 0) / 3.0 AS average FROM txn
-       WHERE mark <> '!' AND date >= date(?1, 'start of month', '-3 months') AND date < date(?1, 'start of month')`,
-      today,
-    ),
   ]);
   const [year, month, day] = today.split('-').map(Number);
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const lastMonthDays = new Date(year, month - 1, 0).getDate();
-  const thisMonth = Array<number>(day).fill(0);
-  const lastMonth = Array<number>(lastMonthDays).fill(0);
-  const prefix = today.slice(0, 7);
+  // Month keys (YYYY-MM) and lengths: the 3 before this one, oldest first, then this one.
+  const months = [3, 2, 1, 0].map((back) => {
+    const first = new Date(year, month - 1 - back, 1);
+    const key = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}`;
+    return { key, days: new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate() };
+  });
+  const series = months.map((m, i) => Array<number>(i === 3 ? day : m.days).fill(0));
   for (const row of days) {
-    const index = Number(row.date.slice(8, 10)) - 1;
-    if (row.date.startsWith(prefix)) thisMonth[index] = row.spend;
-    else lastMonth[index] = row.spend;
+    const index = months.findIndex((m) => row.date.startsWith(m.key));
+    const date = Number(row.date.slice(8, 10)) - 1;
+    if (index >= 0 && date < series[index].length) series[index][date] = row.spend;
   }
-  return { day, daysInMonth, thisMonth, lastMonth, categories, average: average?.average || 0 };
+  return { day, daysInMonth: months[3].days, thisMonth: series[3], previous: series.slice(0, 3), categories };
 }
 
 /**

@@ -22,7 +22,6 @@ export type DailyWidgetProps = {
   todayLabel: string;
   totalCompactLabel: string;
   totalLabel: string;
-  updatedLabel: string;
 };
 
 /** This month's spending as a bar per day, today highlighted. */
@@ -36,11 +35,11 @@ const DailyWidget = (props: DailyWidgetProps, environment: WidgetEnvironment) =>
   const primary = isFullColor ? '#F5F1EA' : '#FFFFFF';
   const secondary = isFullColor ? '#B1AAA0' : '#D1D1D6';
   const tertiary = isFullColor ? '#787168' : '#A1A1A6';
-  const past = isFullColor ? '#8A847B' : '#FFFFFF99';
-  const today = isFullColor ? '#D2A56E' : '#FFFFFF';
+  const past = isFullColor ? '#6F6A62' : '#FFFFFF99';
+  const accent = isFullColor ? '#D2A56E' : '#FFFFFF';
   const future = isFullColor ? '#2A2724' : '#FFFFFF26';
   const bars = props.bars || [];
-  const height = isSmall ? 50 : 66;
+  const height = isSmall ? 54 : 96;
 
   const Bars = () => {
     'use no memo';
@@ -50,10 +49,10 @@ const DailyWidget = (props: DailyWidgetProps, environment: WidgetEnvironment) =>
         {bars.map((value, i) => (
           <RoundedRectangle
             key={i}
-            cornerRadius={1.5}
+            cornerRadius={isSmall ? 1 : 1.5}
             modifiers={[
               frame({ height: value < 0 ? 2 : Math.max(2, value * height), maxWidth: Infinity }),
-              foregroundStyle(value < 0 ? future : i === props.dayIndex ? today : past),
+              foregroundStyle(value < 0 ? future : i === props.dayIndex ? accent : past),
             ]}
           />
         ))}
@@ -69,86 +68,60 @@ const DailyWidget = (props: DailyWidgetProps, environment: WidgetEnvironment) =>
         clipShape('containerRelativeShape'),
         frame({ maxHeight: Infinity, maxWidth: Infinity }),
       ]}>
-      <VStack
-        alignment="leading"
-        spacing={0}
-        modifiers={[
-          frame({ maxHeight: Infinity, maxWidth: Infinity, alignment: 'topLeading' }),
-          padding({ all: isSmall ? 14 : 16 }),
-        ]}>
-        <HStack spacing={8} modifiers={[frame({ maxWidth: Infinity })]}>
-          <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle(primary), lineLimit(1)]}>
-            {isSmall ? 'Daily' : props.monthLabel || 'This month'}
+      {isSmall ? (
+        <VStack
+          alignment="leading"
+          spacing={0}
+          modifiers={[frame({ maxHeight: Infinity, maxWidth: Infinity, alignment: 'topLeading' }), padding({ all: 16 })]}>
+          <Text modifiers={[font({ size: 12, weight: 'semibold' }), foregroundStyle(secondary), lineLimit(1)]}>
+            {props.monthLabel || 'This month'}
+          </Text>
+          <Text
+            modifiers={[
+              font({ size: 28, weight: 'semibold', design: 'rounded' }),
+              foregroundStyle(primary),
+              lineLimit(1),
+              minimumScaleFactor(0.6),
+              monospacedDigit(),
+            ]}>
+            {props.totalCompactLabel || '$0'}
+          </Text>
+          <Text
+            modifiers={[font({ size: 11, weight: 'semibold' }), foregroundStyle(accent), lineLimit(1), minimumScaleFactor(0.75)]}>
+            {props.todayLabel}
           </Text>
           <Spacer />
-          <Text modifiers={[font({ size: 10, weight: 'medium' }), foregroundStyle(tertiary)]}>
-            {props.updatedLabel || 'Open to refresh'}
-          </Text>
-        </HStack>
-
-        <Spacer />
-
-        {isSmall ? (
-          <VStack alignment="leading" spacing={6}>
-            <VStack alignment="leading" spacing={1}>
-              <Text
-                modifiers={[
-                  font({ size: 24, weight: 'semibold' }),
-                  foregroundStyle(primary),
-                  lineLimit(1),
-                  minimumScaleFactor(0.7),
-                  monospacedDigit(),
-                ]}>
-                {props.totalCompactLabel || '$0'}
-              </Text>
-              <Text
-                modifiers={[
-                  font({ size: 10, weight: 'medium' }),
-                  foregroundStyle(isFullColor ? '#D2A56E' : primary),
-                  lineLimit(1),
-                  minimumScaleFactor(0.75),
-                ]}>
-                {props.todayLabel}
-              </Text>
-            </VStack>
-            <Bars />
+          <Bars />
+        </VStack>
+      ) : (
+        <HStack alignment="bottom" spacing={16} modifiers={[frame({ maxHeight: Infinity, maxWidth: Infinity }), padding({ all: 16 })]}>
+          <VStack alignment="leading" spacing={2} modifiers={[frame({ maxHeight: Infinity, width: 128, alignment: 'topLeading' })]}>
+            <Text modifiers={[font({ size: 12, weight: 'semibold' }), foregroundStyle(secondary), lineLimit(1)]}>
+              {props.monthLabel || 'This month'}
+            </Text>
+            <Spacer />
+            <Text
+              modifiers={[
+                font({ size: 28, weight: 'semibold', design: 'rounded' }),
+                foregroundStyle(primary),
+                lineLimit(1),
+                minimumScaleFactor(0.55),
+                monospacedDigit(),
+              ]}>
+              {props.totalLabel || '$0'}
+            </Text>
+            <Text
+              modifiers={[font({ size: 12, weight: 'semibold' }), foregroundStyle(accent), lineLimit(1), minimumScaleFactor(0.7)]}>
+              {props.todayLabel}
+            </Text>
+            <Text
+              modifiers={[font({ size: 11, weight: 'medium' }), foregroundStyle(tertiary), lineLimit(1), minimumScaleFactor(0.7)]}>
+              {props.averageLabel}
+            </Text>
           </VStack>
-        ) : (
-          <HStack alignment="bottom" spacing={16} modifiers={[frame({ maxWidth: Infinity })]}>
-            <VStack alignment="leading" spacing={3} modifiers={[frame({ width: 118, alignment: 'leading' })]}>
-              <Text
-                modifiers={[
-                  font({ size: 26, weight: 'semibold' }),
-                  foregroundStyle(primary),
-                  lineLimit(1),
-                  minimumScaleFactor(0.6),
-                  monospacedDigit(),
-                ]}>
-                {props.totalLabel || '$0'}
-              </Text>
-              <Text
-                modifiers={[
-                  font({ size: 11, weight: 'medium' }),
-                  foregroundStyle(isFullColor ? '#D2A56E' : primary),
-                  lineLimit(1),
-                  minimumScaleFactor(0.7),
-                ]}>
-                {`${props.todayLabel} · ${props.averageLabel}`}
-              </Text>
-              <Text
-                modifiers={[
-                  font({ size: 10, weight: 'medium' }),
-                  foregroundStyle(secondary),
-                  lineLimit(1),
-                  minimumScaleFactor(0.7),
-                ]}>
-                {props.biggestLabel}
-              </Text>
-            </VStack>
-            <Bars />
-          </HStack>
-        )}
-      </VStack>
+          <Bars />
+        </HStack>
+      )}
     </ZStack>
   );
 };

@@ -9,6 +9,7 @@ import { withBackgroundTime } from '../../modules/background-time';
 import { dabloonsApi } from '@/lib/api';
 import { setPushRegistration } from '@/lib/protocol';
 import type { Transaction } from '@/lib/types';
+import { simulatorArgument } from '../../modules/widget-preview';
 
 const ALERTS_URL = 'dabloons://alerts';
 const QUEUE_URL = 'dabloons://queue';
@@ -108,7 +109,8 @@ Notifications.setNotificationHandler({
 });
 
 async function registerForPush() {
-  if (Platform.OS !== 'ios') return;
+  // Not when a script drives the simulator: the permission prompt would cover the screen.
+  if (Platform.OS !== 'ios' || simulatorArgument('DabloonsOpen')) return;
   const current = await Notifications.getPermissionsAsync();
   const status =
     current.status === 'granted'

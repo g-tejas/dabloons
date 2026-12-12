@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -13,6 +13,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -47,7 +48,9 @@ import {
   takePhoto,
 } from '@/lib/attachments';
 import { followChat } from '@/lib/chat-stream';
+import { useSpendRows } from '@/lib/spend-tree';
 import type { ChatAttachment, ChatMessage, ChatSession, LiveFrame } from '@/lib/types';
+import { useDabloons } from '@/state/dabloons';
 
 /** How far past the end of the chat to pull before releasing clears it. */
 const CLEAR_PULL = 84;
@@ -58,7 +61,9 @@ const UNDO_MS = 5000;
  * composer's border carries a moving rainbow and a single quiet line says
  * what it is doing; answers stream in as markdown. Pulling up past the end
  * of the chat and releasing clears it, with a few seconds to undo. The +
- * in the composer attaches a photo (camera or library) or a file.
+ * in the composer attaches a photo (camera or library) or a file. Holding a
+ * message shares it (the share sheet has Copy); a soft tick says an answer
+ * is done; an empty chat offers three questions drawn from the ledger.
  */
 export function AssistantChatScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -112,6 +117,13 @@ export function AssistantChatScreen() {
   }, [undoVisible, generation]);
 
   const thinking = sending || Boolean(chat?.running);
+  // A soft tick when the agent finishes an answer.
+  const running = Boolean(chat?.running);
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+    wasRunning.current = running;
+  }, [running]);
   const streaming = thinking && live?.text ? live.text : '';
   const messages = useMemo(() => [...(chat?.messages ?? []), ...(pending ? [pending] : [])], [chat?.messages, pending]);
   const canClear = messages.length > 0 && !thinking;
@@ -299,13 +311,14 @@ export function AssistantChatScreen() {
                   <View style={styles.welcome}>
                     <Text style={styles.welcomeTitle}>Ask about your money</Text>
                     <Text style={styles.welcomeCopy}>Spending, balances, or a transaction to add.</Text>
+                    <Suggestions disabled={!chat} onPick={(question) => void send(question)} />
                   </View>
                 ) : null}
 
                 {messages.map((message) => (
                   <Message key={message.id} message={message} />
                 ))}
-                {streaming ? <Message message={{ id: 'streaming', role: 'assistant', content: streaming, created_at: '' }} /> : null}
+                {streaming ? <Message live message={{ id: 'streaming', role: 'assistant', content: streaming, created_at: '' }} /> : null}
                 {thinking ? <Status text={activityLabel(live, Boolean(streaming))} /> : null}
 
                 {error ? (
@@ -394,22 +407,91 @@ export function AssistantChatScreen() {
   );
 }
 
-function Message({ message }: { message: ChatMessage }) {
+/** A message; holding it shares its text (`live`: the answer still being written, which cannot be shared yet). */
+function Message({ message, live = false }: { message: ChatMessage; live?: boolean }) {
+  const onLongPress = live || !message.content ? undefined : () => shareMessage(message.content);
   if (message.role === 'user') {
     return (
       <View style={styles.userRow}>
         {message.attachments?.length ? <SentAttachments attachments={message.attachments} /> : null}
         {message.content ? (
-          <View style={styles.userBubble}>
-            <Text selectable style={styles.userText}>
-              {message.content}
-            </Text>
-          </View>
+          <Pressable accessibilityHint="Touch and hold to copy or share" delayLongPress={350} onLongPress={onLongPress} style={styles.userBubble}>
+            <Text style={styles.userText}>{message.content}</Text>
+          </Pressable>
         ) : null}
       </View>
     );
   }
-  return <Markdown text={message.content} />;
+  return (
+    // Not one accessibility element: VoiceOver reads the answer's parts (and links) one by one.
+    <Pressable accessible={false} delayLongPress={350} onLongPress={onLongPress}>
+      <Markdown text={message.content} />
+    </Pressable>
+  );
+}
+
+/** The share sheet (it has Copy) with a message's text; charts are left out. */
+function shareMessage(content: string) {
+  const text = content
+    .replace(/```html[\s\S]*?(?:```|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!text) return;
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  void Share.share({ message: text });
+}
+
+/** The questions an empty chat offers; a tap asks one. */
+function Suggestions({ disabled, onPick }: { disabled: boolean; onPick: (question: string) => void }) {
+  const suggestions = useSuggestions();
+  return (
+    <View style={styles.suggestions}>
+      {suggestions.map((suggestion) => (
+        <Pressable
+          accessibilityHint="Asks this"
+          accessibilityRole="button"
+          disabled={disabled}
+          key={suggestion}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onPick(suggestion);
+          }}
+          style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
+          <Text style={styles.suggestionText}>{suggestion}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Three questions for an empty chat, drawn from the ledger: how the last 30
+ * days compare with the 30 before, a chart of the biggest category, and net
+ * worth. Plain ones until the ledger has loaded.
+ */
+function useSuggestions(): string[] {
+  const { home, db } = useDabloons();
+  const rows = useSpendRows(db);
+  return useMemo(() => {
+    let change = 'Where did my money go in the last 30 days?';
+    if (home && home.previousTotal > 0) {
+      const pct = Math.round(((home.total - home.previousTotal) / home.previousTotal) * 100);
+      if (pct >= 5) change = `What pushed my spending up ${pct}%?`;
+      else if (pct <= -5) change = `What made my spending drop ${-pct}%?`;
+    }
+    let chart = 'Chart my spending by month';
+    const since = home?.days[0]?.date;
+    if (rows && since) {
+      const byCategory = new Map<string, number>();
+      for (const row of rows) {
+        const category = row.account.split(':')[1];
+        if (row.root === 'expenses' && category && row.date >= since) byCategory.set(category, (byCategory.get(category) ?? 0) + row.amount);
+      }
+      const top = [...byCategory].sort((a, b) => b[1] - a[1])[0];
+      if (top && top[1] > 0) chart = `Chart my spending on ${top[0]} by month`;
+    }
+    return [change, chart, 'How has my net worth changed this year?'];
+  }, [home, rows]);
 }
 
 const isImage = (mimeType: string) => mimeType.startsWith('image/') && mimeType !== 'image/heic';
@@ -557,6 +639,16 @@ const styles = StyleSheet.create({
   welcome: { flex: 1, gap: 8, justifyContent: 'center', minHeight: 420, paddingHorizontal: 12 },
   welcomeTitle: { color: AppColors.text, fontSize: 26, fontWeight: '700', letterSpacing: -0.6, textAlign: 'center' },
   welcomeCopy: { color: AppColors.textTertiary, fontSize: 15, textAlign: 'center' },
+  suggestions: { alignItems: 'center', gap: 8, marginTop: 28 },
+  suggestion: {
+    backgroundColor: AppColors.surface,
+    borderColor: AppColors.border,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  suggestionText: { color: AppColors.textSecondary, fontSize: 15, textAlign: 'center' },
   userRow: { alignItems: 'flex-end', gap: 6 },
   sentAttachments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', maxWidth: '84%' },
   sentImage: { backgroundColor: AppColors.surfaceElevated, borderRadius: 16, height: 132, width: 132 },

@@ -4,6 +4,7 @@
  * app's series palette, by rank), and its price ("S$30.30/mo").
  */
 import { formatMoney } from '@/lib/format';
+import { hiddenMoney } from '@/lib/privacy';
 import type { Subscription } from '@/lib/ledger-db';
 import { homeCurrency } from '@/lib/settings';
 
@@ -88,8 +89,9 @@ export function chargeValue(subscription: Subscription): number | null {
   return subscription.lastValue ?? (subscription.monthlyValue !== null && subscription.intervalDays ? (subscription.monthlyValue * subscription.intervalDays) / 30.4375 : null);
 }
 
-/** "S$30.30", with "~" when it is an estimate. */
-export function money(value: number | null, estimate = false): string {
+/** "S$30.30", with "~" when it is an estimate; `S$••••` when amounts are `hidden` (`useMoney`). */
+export function money(value: number | null, estimate = false, hidden = false): string {
   if (value === null) return '—';
+  if (hidden) return hiddenMoney();
   return `${estimate ? '~' : ''}${formatMoney(value)}`;
 }

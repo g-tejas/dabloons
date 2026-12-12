@@ -5,8 +5,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MonthScrubber } from '@/components/explore/month-scrubber';
-import { Crumbs, Delta, roundMoney } from '@/components/explore/node-name';
+import { Crumbs, Delta, useAmounts } from '@/components/explore/node-name';
 import { Transactions } from '@/components/explore/transactions';
+import { EyeButton } from '@/components/eye-button';
 import { Treemap } from '@/components/explore/treemap';
 import { useDrill } from '@/components/explore/use-drill';
 import { AppColors } from '@/constants/theme';
@@ -55,6 +56,7 @@ export default function ExploreScreen() {
   const drill = useDrill(tree, { focus: params.focus, hover: params.hover });
   const [compare, setCompare] = useState(params.compare === '1');
   const [interacting, setInteracting] = useState(false);
+  const amounts = useAmounts();
 
   const focus = drill.focus;
   const width = screen - 40;
@@ -72,6 +74,7 @@ export default function ExploreScreen() {
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
           <Ionicons color={AppColors.text} name="chevron-back" size={20} />
         </Pressable>
+        <EyeButton round />
       </View>
 
       {!tree || !focus || !period ? (
@@ -88,12 +91,13 @@ export default function ExploreScreen() {
             <Text style={styles.eyebrow}>{period.label.toUpperCase()}</Text>
             <View style={styles.headline}>
               <Text adjustsFontSizeToFit numberOfLines={1} style={styles.total}>
-                {roundMoney(focus.amount)}
+                {amounts.round(focus.amount)}
               </Text>
               <View style={styles.change}>
                 <Delta before={previous.get(focus.id)?.amount} now={focus.amount} style={styles.changeValue} />
                 <Text style={styles.changeCaption}>
-                  vs {roundMoney(previous.get(focus.id)?.amount ?? 0)} in {period.partial ? before?.label : before?.short}
+                  vs {amounts.hidden ? '' : `${amounts.round(previous.get(focus.id)?.amount ?? 0)} in `}
+                  {period.partial ? before?.label : before?.short}
                 </Text>
               </View>
             </View>
@@ -146,7 +150,7 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: AppColors.background, flex: 1 },
   fill: { flex: 1 },
   pressed: { opacity: 0.6 },
-  topBar: { flexDirection: 'row', paddingBottom: 4, paddingHorizontal: 16 },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 4, paddingHorizontal: 16 },
   back: {
     alignItems: 'center',
     backgroundColor: AppColors.surfaceElevated,

@@ -5,11 +5,12 @@ import { AppColors } from '@/constants/theme';
 import type { SpendNode } from '@/lib/spend-tree';
 
 import { haptics } from './haptics';
-import { money, NodeName } from './node-name';
+import { NodeName, useAmounts } from './node-name';
 
 /** The transactions under a node, largest first. */
 export function Transactions({ node, limit = 8 }: { node: SpendNode; limit?: number }) {
   const [all, setAll] = useState(false);
+  const amounts = useAmounts();
   const rows = [...node.rows].sort((a, b) => b.amount - a.amount);
   const shown = all ? rows : rows.slice(0, limit);
   if (!rows.length) return null;
@@ -23,7 +24,7 @@ export function Transactions({ node, limit = 8 }: { node: SpendNode; limit?: num
       </View>
       {shown.map((row, index) => (
         <View
-          accessibilityLabel={`${row.title}, ${money(row.amount)}, ${row.date}`}
+          accessibilityLabel={`${row.title}, ${amounts.spoken(row.amount)}, ${row.date}`}
           accessible
           key={`${row.txn}-${index}`}
           style={[styles.row, index > 0 && styles.divider]}>
@@ -36,7 +37,7 @@ export function Transactions({ node, limit = 8 }: { node: SpendNode; limit?: num
               {row.title !== row.payee && row.payee ? ` · ${row.payee}` : ''}
             </Text>
           </View>
-          <Text style={[styles.amount, row.amount < 0 && { color: AppColors.positive }]}>{money(row.amount)}</Text>
+          <Text style={[styles.amount, row.amount < 0 && { color: AppColors.positive }]}>{amounts.money(row.amount)}</Text>
         </View>
       ))}
       {rows.length > shown.length ? (

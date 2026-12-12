@@ -1,10 +1,18 @@
 import { formatCompactMoney, formatMoney } from '@/lib/format';
 import type { LedgerPoint } from '@/lib/ledger';
 import type { BalanceTotals } from '@/lib/ledger-db';
+import { amountsHidden, hiddenMoney, onEyeChange, percentChange } from '@/lib/privacy';
 import NetWorthWidget from '@/widgets/net-worth-widget';
 
-/** `totals` and `netWorth` come from SQL over finance.sqlite. */
+let last: Parameters<typeof syncNetWorthWidget> | null = null;
+onEyeChange(() => last && syncNetWorthWidget(...last));
+
+/** `totals` and `netWorth` come from SQL over finance.sqlite; sent again when the eye changes. */
 export function syncNetWorthWidget(totals: BalanceTotals, netWorth: LedgerPoint[], updatedAt: Date) {
+  last = [totals, netWorth, updatedAt];
+  const hidden = amountsHidden();
+  const money = (value: number) => (hidden ? hiddenMoney() : formatMoney(value));
+  const compact = (value: number) => (hidden ? hiddenMoney() : formatCompactMoney(value));
   const { assets: assetTotal, liabilities: liabilityTotal, accountCount } = totals;
   // The widget shows the last 90 days.
   const rawSparkline = netWorth.slice(-90).map((point, index) => ({ x: index, y: point.value }));
@@ -23,15 +31,15 @@ export function syncNetWorthWidget(totals: BalanceTotals, netWorth: LedgerPoint[
   const trendLabel =
     trendDirection === 'flat'
       ? 'No change · 90D'
-      : `${trendDirection === 'up' ? '↑' : '↓'} ${formatCompactMoney(Math.abs(change))} · 90D`;
+      : `${trendDirection === 'up' ? '↑' : '↓'} ${hidden ? percentChange(Math.abs(change), startValue) || '—' : compact(Math.abs(change))} · 90D`;
 
   try {
     NetWorthWidget.updateSnapshot({
       accountCountLabel: `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}`,
-      assetsLabel: formatMoney(assetTotal),
-      liabilitiesLabel: formatMoney(liabilityTotal),
-      netWorthCompactLabel: formatCompactMoney(assetTotal - liabilityTotal),
-      netWorthLabel: formatMoney(assetTotal - liabilityTotal),
+      assetsLabel: money(assetTotal),
+      liabilitiesLabel: money(liabilityTotal),
+      netWorthCompactLabel: compact(assetTotal - liabilityTotal),
+      netWorthLabel: money(assetTotal - liabilityTotal),
       sparkline,
       trendDirection,
       trendLabel,

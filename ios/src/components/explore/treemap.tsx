@@ -9,7 +9,7 @@ import Animated, { Easing, type SharedValue, useAnimatedStyle, useDerivedValue, 
 import { ink, share, type SpendNode } from '@/lib/spend-tree';
 
 import { haptics } from './haptics';
-import { Delta, NodeName, percent, roundMoney } from './node-name';
+import { Delta, NodeName, percent, useAmounts } from './node-name';
 
 /** How every zoom moves. */
 const MOVE = { duration: 560, easing: Easing.bezier(0.22, 1, 0.36, 1) };
@@ -339,6 +339,7 @@ function TileLabel({
   previous: number | undefined;
 }) {
   const b = useBox(box);
+  const amounts = useAmounts();
   const depth = node.depth;
   const frame = useAnimatedStyle(() => {
     const s = onScreen({ x: b.x.value, y: b.y.value, w: b.w.value, h: b.h.value }, zoom, width, height);
@@ -360,7 +361,7 @@ function TileLabel({
       <NodeName color={color} faint={color} node={node} style={styles.labelName} />
       <Animated.View style={[styles.labelDetail, detail]}>
         <Text numberOfLines={1} style={[styles.labelAmount, { color }]}>
-          {roundMoney(node.amount)} <Text style={styles.labelShare}>{percent(share(node))}</Text>
+          {amounts.round(node.amount)} <Text style={styles.labelShare}>{percent(share(node))}</Text>
         </Text>
         {compare ? <Delta before={previous} now={node.amount} style={[styles.labelDelta, { color }]} /> : null}
       </Animated.View>

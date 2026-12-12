@@ -16,10 +16,12 @@ import Animated from 'react-native-reanimated';
 
 import { AccountName } from '@/components/account-name';
 import { tabBarController } from '@/components/compact-tab-controller';
+import { EyeButton } from '@/components/eye-button';
 import { formatPct, InvestmentsChart } from '@/components/finance/investments-chart';
 import { LedgerChart } from '@/components/finance/ledger-chart';
 import { AppColors } from '@/constants/theme';
 import { formatDate, formatMoney, today } from '@/lib/format';
+import { useMoney } from '@/lib/privacy';
 import {
   downsample,
   loadInvestments,
@@ -50,6 +52,7 @@ const VIEWS: { key: AccountView; label: string }[] = [
 
 export default function AccountsScreen() {
   const { scrollRef, onScroll } = tabBarController.useCollapsingScroll('accounts');
+  const cash = useMoney();
   const [selectedView, setSelectedView] = useState<AccountView>('net-worth');
   // Parent accounts the user opened; all start collapsed.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -123,7 +126,7 @@ export default function AccountsScreen() {
           <View style={styles.header}>
             <View style={styles.headerSpacer} />
             <Text accessibilityRole="header" style={styles.headerTitle}>Accounts</Text>
-            <View style={styles.headerSpacer} />
+            <EyeButton style={styles.headerSpacer} />
           </View>
 
           <Animated.ScrollView
@@ -205,7 +208,7 @@ export default function AccountsScreen() {
             {selectedView !== 'net-worth' && selectedView !== 'all' ? (
               <View style={styles.netWorthStrip}>
                 <Text style={styles.netWorthStripLabel}>Net worth</Text>
-                <Text style={styles.netWorthStripValue}>{formatMoney(netWorth)}</Text>
+                <Text style={styles.netWorthStripValue}>{cash.money(netWorth)}</Text>
               </View>
             ) : null}
 
@@ -214,7 +217,7 @@ export default function AccountsScreen() {
                 <View key={group.key} style={styles.accountSection}>
                   <View style={styles.sectionHeader}>
                     <Text style={styles.sectionTitle}>{group.title}</Text>
-                    <Text style={styles.sectionTotal}>{formatMoney(group.total)}</Text>
+                    <Text style={styles.sectionTotal}>{cash.money(group.total)}</Text>
                   </View>
                   <View style={styles.accountCard}>
                     {visibleRows(group.tree, expanded).map((row, index) => (
@@ -264,9 +267,10 @@ function SummaryCard({
   onPress: () => void;
   tone?: 'asset' | 'liability';
 }) {
+  const cash = useMoney();
   return (
     <Pressable
-      accessibilityLabel={`${label}, ${formatMoney(value)}`}
+      accessibilityLabel={`${label}, ${cash.spoken(value)}`}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.summaryCard, pressed && styles.pressed]}>
@@ -278,7 +282,7 @@ function SummaryCard({
           size={17}
         />
       </View>
-      <Text style={styles.summaryValue}>{formatMoney(value)}</Text>
+      <Text style={styles.summaryValue}>{cash.money(value)}</Text>
       <Text style={styles.summaryMeta}>{count} {count === 1 ? 'account' : 'accounts'}</Text>
     </Pressable>
   );
@@ -306,6 +310,7 @@ function AccountRow({
   performance?: { spark: number[]; gain: number; pct: number | null };
   verifiedDate?: string;
 }) {
+  const cash = useMoney();
   const liability = rootAccount(node.name) === 'liabilities';
   const balance = liability ? Math.abs(node.balance) : node.balance;
   const branch = node.children.length > 0;
@@ -332,12 +337,12 @@ function AccountRow({
         <Sparkline color={performance.gain >= 0 ? AppColors.positive : AppColors.danger} values={performance.spark} />
       ) : null}
       <View style={styles.amounts}>
-        <Text style={[styles.accountBalance, branch && styles.branchBalance]}>{formatMoney(balance)}</Text>
+        <Text style={[styles.accountBalance, branch && styles.branchBalance]}>{cash.money(balance)}</Text>
         {performance ? (
           <Text style={[styles.gain, { color: performance.gain >= 0 ? AppColors.positive : AppColors.danger }]}>
-            {performance.gain >= 0 ? '+' : '−'}
-            {formatMoney(Math.abs(performance.gain), homeCurrency(), 0)}
-            {performance.pct == null ? '' : ` · ${formatPct(performance.pct)}`}
+            {cash.hidden
+              ? formatPct(performance.pct)
+              : `${performance.gain >= 0 ? '+' : '−'}${formatMoney(Math.abs(performance.gain), homeCurrency(), 0)}${performance.pct == null ? '' : ` · ${formatPct(performance.pct)}`}`}
           </Text>
         ) : null}
       </View>
@@ -346,7 +351,7 @@ function AccountRow({
   if (!branch) return content;
   return (
     <Pressable
-      accessibilityLabel={`${node.name}, ${formatMoney(balance)}, ${leaves} accounts`}
+      accessibilityLabel={`${node.name}, ${cash.spoken(balance)}, ${leaves} accounts`}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
       onPress={onToggle}

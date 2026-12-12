@@ -1,5 +1,6 @@
 import { formatCompactMoney } from '@/lib/format';
 import type { MonthSpend } from '@/lib/ledger-db';
+import { hiddenMoney } from '@/lib/privacy';
 import type { CategoriesWidgetProps } from '@/widgets/expense-categories-widget';
 import type { ExpensesWidgetProps } from '@/widgets/expenses-widget';
 
@@ -22,8 +23,9 @@ function monthName(offset = 0) {
   return new Intl.DateTimeFormat(undefined, { month: 'long' }).format(date);
 }
 
-/** Every expense widget's props, from loadMonthSpend. */
-export function buildExpenseWidgets(spend: MonthSpend) {
+/** Every expense widget's props, from loadMonthSpend; amounts as dots (percentages stay) when `hidden` (the eye). */
+export function buildExpenseWidgets(spend: MonthSpend, hidden = false) {
+  const compact = (value: number) => (hidden ? hiddenMoney() : formatCompactMoney(value));
   const total = sum(spend.thisMonth);
   const month = monthName();
   // A usual month: the last 3 averaged, day by day their running totals.
@@ -48,8 +50,8 @@ export function buildExpenseWidgets(spend: MonthSpend) {
         ? 'No history yet'
         : paceDirection === 'flat'
           ? 'On a usual pace'
-          : `${formatCompactMoney(Math.abs(paceChange))} ${paceChange > 0 ? 'over' : 'under'} usual`,
-    totalCompactLabel: formatCompactMoney(total),
+          : `${hidden ? `${Math.round((Math.abs(paceChange) / usualSoFar) * 100)}%` : compact(Math.abs(paceChange))} ${paceChange > 0 ? 'over' : 'under'} usual`,
+    totalCompactLabel: compact(total),
   };
 
   // Categories: the largest ones this month, the rest as "other".
@@ -66,12 +68,11 @@ export function buildExpenseWidgets(spend: MonthSpend) {
   ];
   const categories: CategoriesWidgetProps = {
     monthLabel: month,
-    slices: slices.map((slice) => ({
-      ...slice,
-      amountLabel: formatCompactMoney(slice.amount),
-      shareLabel: total > 0 ? `${Math.round((slice.amount / total) * 100)}%` : '',
-    })),
-    totalCompactLabel: formatCompactMoney(total),
+    slices: slices.map((slice) => {
+      const shareLabel = total > 0 ? `${Math.round((slice.amount / total) * 100)}%` : '';
+      return { ...slice, amountLabel: hidden ? shareLabel : compact(slice.amount), shareLabel };
+    }),
+    totalCompactLabel: compact(total),
   };
 
   return { pace, categories };

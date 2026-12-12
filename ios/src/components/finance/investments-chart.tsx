@@ -8,6 +8,7 @@ import { runOnJS } from 'react-native-reanimated';
 import { AccountName } from '@/components/account-name';
 import { AppColors } from '@/constants/theme';
 import { formatDate, formatMoney } from '@/lib/format';
+import { useMoney } from '@/lib/privacy';
 import { homeCurrency } from '@/lib/settings';
 import {
   performance,
@@ -90,16 +91,19 @@ export function InvestmentsChart({
       runOnJS(setScrub)(null);
     });
 
+  const cash = useMoney();
   const focus = highlight ? series.find((item) => item.key === highlight) : undefined;
   const headline =
     mode === 'value'
-      ? formatMoney(focus ? (focus.values[at] ?? 0) : (total.values[at] ?? 0))
+      ? cash.money(focus ? (focus.values[at] ?? 0) : (total.values[at] ?? 0))
       : formatPct((focus ?? series[0])?.values[at] ?? null);
   const subline =
     scrub != null
       ? formatDate(dates[at], false)
       : mode === 'value'
-        ? `${signed(total.gain)} ${total.pct == null ? '' : `(${formatPct(total.pct)}) `}gain · ${rangeLabel(range)}`
+        ? cash.hidden
+          ? `${formatPct(total.pct)} gain · ${rangeLabel(range)}`
+          : `${signed(total.gain)} ${total.pct == null ? '' : `(${formatPct(total.pct)}) `}gain · ${rangeLabel(range)}`
         : `Price return since ${formatDate(dates[0], false)}`;
   const gainColor = mode === 'value' && scrub == null ? (total.gain >= 0 ? AppColors.positive : AppColors.danger) : AppColors.textTertiary;
 
@@ -185,7 +189,7 @@ export function InvestmentsChart({
           const selected = highlight === item.key;
           return (
             <Pressable
-              accessibilityLabel={`${item.account}, ${mode === 'value' ? formatMoney(value ?? 0) : formatPct(value)}`}
+              accessibilityLabel={`${item.account}, ${mode === 'value' ? cash.spoken(value ?? 0) : formatPct(value)}`}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               key={item.key}
@@ -197,7 +201,7 @@ export function InvestmentsChart({
               <View style={[styles.dot, { backgroundColor: item.color }]} />
               <AccountName account={item.account} numberOfLines={1} style={styles.chipName} />
               <Text style={styles.chipValue}>
-                {mode === 'value' ? formatMoney(value ?? 0, homeCurrency(), 0) : formatPct(value)}
+                {mode === 'value' ? cash.money(value ?? 0, homeCurrency(), 0) : formatPct(value)}
               </Text>
             </Pressable>
           );

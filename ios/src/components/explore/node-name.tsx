@@ -1,8 +1,9 @@
+import { useMemo } from 'react';
 import { Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View } from 'react-native';
 
 import { AccountName } from '@/components/account-name';
 import { AppColors } from '@/constants/theme';
-import { formatMoney } from '@/lib/format';
+import { useMoney } from '@/lib/privacy';
 import { homeCurrency } from '@/lib/settings';
 import { parentAccount, pathTo, type SpendNode } from '@/lib/spend-tree';
 
@@ -32,8 +33,19 @@ export function NodeName({
   );
 }
 
-export const money = (value: number) => formatMoney(value, homeCurrency(), Math.abs(value) >= 1000 ? 0 : 2);
-export const roundMoney = (value: number) => formatMoney(value, homeCurrency(), 0);
+/** Explore's amounts, through the eye: `money` to the cent under 1,000, `round` in whole units. */
+export function useAmounts() {
+  const cash = useMoney();
+  return useMemo(
+    () => ({
+      hidden: cash.hidden,
+      money: (value: number) => cash.money(value, homeCurrency(), Math.abs(value) >= 1000 ? 0 : 2),
+      round: (value: number) => cash.money(value, homeCurrency(), 0),
+      spoken: cash.spoken,
+    }),
+    [cash],
+  );
+}
 export const percent = (value: number) => `${value >= 0.995 ? Math.round(value * 100) : value >= 0.1 ? Math.round(value * 100) : (value * 100).toFixed(value >= 0.01 ? 1 : 2)}%`;
 
 /** Change against the previous period: "▲ 12%", coral when spending went up, sage when down. */

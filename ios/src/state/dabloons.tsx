@@ -181,7 +181,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     const updatedAt = new Date(next.meta.loaded_at || Date.now());
     setLastUpdated(updatedAt);
     syncNetWorthWidget(next.totals, next.balanceSeries['net-worth'], updatedAt);
-    syncExpensesWidget(expenses, updatedAt);
+    syncExpensesWidget(expenses);
     syncPendingReviewWidget(pending);
   }, []);
 

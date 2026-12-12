@@ -6,9 +6,8 @@ import { buildExpenseWidgets } from '@/widgets/expense-widget-data';
 import ExpensesWidget from '@/widgets/expenses-widget';
 
 /** Every expense widget, from `spend` (loadMonthSpend, SQL over finance.sqlite). */
-export function syncExpensesWidget(spend: MonthSpend, updatedAt: Date) {
-  const updatedLabel = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(updatedAt);
-  const { pace, categories, daily, budget } = buildExpenseWidgets(spend, updatedLabel);
+export function syncExpensesWidget(spend: MonthSpend) {
+  const { pace, categories, daily, budget } = buildExpenseWidgets(spend);
   // Each on its own: one failing must not stop the rest. The ledger stays usable
   // if WidgetKit or the shared app group is unavailable.
   for (const update of [

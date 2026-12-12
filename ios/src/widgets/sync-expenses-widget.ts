@@ -1,3 +1,3 @@
-import type { ExpenseSummary } from '@/lib/ledger-db';
+import type { MonthSpend } from '@/lib/ledger-db';
 
-export function syncExpensesWidget(_summary: ExpenseSummary, _updatedAt: Date) {}
+export function syncExpensesWidget(_spend: MonthSpend, _updatedAt: Date) {}

@@ -18,8 +18,10 @@ import { useDabloons } from '@/state/dabloons';
  */
 export default function SettingsScreen() {
   const server = useServer();
-  const { lastUpdated, connectors } = useDabloons();
+  const { lastUpdated, connectors, online, addGmailAccount } = useDabloons();
   const [check, setCheck] = useState<ServerCheck | null>(null);
+  const [addingGmail, setAddingGmail] = useState(false);
+  const canAddGmail = connectors.some((connector) => connector.canAddGmailAccount);
 
   useEffect(() => {
     if (server) void checkServer(server.url).then(setCheck);
@@ -38,6 +40,18 @@ export default function SettingsScreen() {
         text: 'Unpair',
       },
     ]);
+  }
+
+  async function addGmail() {
+    if (!canAddGmail || addingGmail) return;
+    setAddingGmail(true);
+    try {
+      await addGmailAccount();
+    } catch (error) {
+      Alert.alert('Could not add Gmail account', error instanceof Error ? error.message : undefined);
+    } finally {
+      setAddingGmail(false);
+    }
   }
 
   const current = useSettings();
@@ -109,6 +123,21 @@ export default function SettingsScreen() {
                   </Pressable>
                 );
               })}
+              {canAddGmail ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Add Gmail account"
+                  disabled={addingGmail || !online}
+                  onPress={() => void addGmail()}
+                  style={({ pressed }) => [styles.row, styles.divider, (pressed || !online) && styles.pressed]}>
+                  {addingGmail ? (
+                    <ActivityIndicator color={AppColors.textSecondary} size="small" />
+                  ) : (
+                    <Ionicons color={AppColors.textSecondary} name="add-circle-outline" size={22} />
+                  )}
+                  <Text style={styles.rowTitle}>Add Gmail account</Text>
+                </Pressable>
+              ) : null}
             </View>
             <Text style={styles.footnote}>Ask the agent in the chat to add a connector for another source; it shows up here.</Text>
           </>

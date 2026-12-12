@@ -93,3 +93,21 @@ export default example;
   check`, notify only when the user must act, end with a short reply.
 - After writing or changing one, run `connector_test` (it fetches and renders
   without saving or booking anything) and `connectors_status`.
+
+## Gmail bank alerts
+
+In **Settings → Connectors**, open **Gmail bank alerts (Google sign-in)**, or tap
+**Add Gmail account** to add a Gmail connector. Each account has its own
+credentials and sync history.
+
+Enable the [Gmail API](https://developers.google.com/workspace/gmail/api/quickstart/python)
+in a Google Cloud project and create a **Desktop app** OAuth client. Download
+its JSON and run `python server/connectors/authorize-gmail.py PATH_TO_CLIENT_JSON`
+on the computer where you will sign in. Select the dedicated alerts inbox and
+enter the three values printed by the helper in that inbox's connector settings.
+Repeat authorization for each inbox. Keep the JSON and refresh token private.
+
+The connector checks for new inbox messages every 15 minutes. The first
+successful check records where to begin. Send a test alert after it says
+**Checked**. Gmail access is read-only. New message text is sent to your
+configured AI provider for processing, so use a dedicated inbox for alerts.

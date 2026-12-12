@@ -76,6 +76,7 @@ type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
   alerts: ServerAlert[];
   /** Set a connector's credentials ('' removes one). */
   configureConnector: (name: string, values: Record<string, string>) => Promise<void>;
+  addGmailAccount: () => Promise<void>;
   refresh: () => Promise<void>;
   clearError: () => void;
   /** Sends the confirm (kept until the server answers) and returns at once; settles when the server has done it. */
@@ -261,6 +262,12 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     return connection.configureConnector(name, values);
   }, []);
 
+  const addGmailAccount = useCallback((): Promise<void> => {
+    const connection = connectionRef.current;
+    if (!connection) return Promise.reject(new Error('Not connected to a server'));
+    return connection.addGmailAccount();
+  }, []);
+
   const approveTransaction = useCallback((transaction: Transaction): Promise<void> => {
     const connection = connectionRef.current;
     if (!connection) return Promise.reject(new Error('Not connected to a server'));
@@ -290,11 +297,12 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       connectors,
       alerts,
       configureConnector,
+      addGmailAccount,
       refresh,
       clearError: () => setError(null),
       approveTransaction,
     }),
-    [alerts, approveTransaction, configureConnector, connectors, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
+    [addGmailAccount, alerts, approveTransaction, configureConnector, connectors, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
   );
 
   return <DabloonsContext.Provider value={value}>{children}</DabloonsContext.Provider>;

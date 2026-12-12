@@ -35,6 +35,7 @@ export type CredentialField = {
 
 /** A connector (or, named "agent", the AI agent's settings) as the server reports it. */
 export type ConnectorStatus = {
+  canAddGmailAccount?: boolean;
   name: string;
   label: string;
   description: string;
@@ -135,8 +136,16 @@ export class DabloonsConnection {
 
   /** Set a connector's credentials (an empty value removes one); resolves when the server has them. Not queued: needs a connection. */
   configureConnector(name: string, values: Record<string, string>): Promise<void> {
+    return this.#connectorRequest('connector.configure', { name, values });
+  }
+
+  addGmailAccount(): Promise<void> {
+    return this.#connectorRequest('connector.addGmailAccount', {});
+  }
+
+  #connectorRequest(type: string, data: unknown): Promise<void> {
     if (!this.#open) return Promise.reject(new Error('Not connected to the server'));
-    const message: Outgoing = { id: `k${Date.now().toString(36)}${(this.#seq++).toString(36)}`, type: 'connector.configure', data: { name, values } };
+    const message: Outgoing = { id: `k${Date.now().toString(36)}${(this.#seq++).toString(36)}`, type, data };
     const done = new Promise<void>((resolve, reject) => this.#waiting.set(message.id, { resolve, reject }));
     this.#send(message);
     return done;
@@ -173,6 +182,7 @@ export class DabloonsConnection {
       if (socket !== this.#socket) return;
       this.#socket = null;
       this.#open = false;
+      this.#rejectConnectorRequests();
       const closedBy = event.code >= 4000 ? { code: event.code, reason: event.reason } : undefined;
       this.#events.onConnection(false, closedBy);
       if (!this.#stopped && !closedBy) this.#scheduleReconnect();
@@ -195,7 +205,16 @@ export class DabloonsConnection {
     const socket = this.#socket;
     this.#socket = null;
     this.#open = false;
+    this.#rejectConnectorRequests();
     socket?.close();
+  }
+
+  #rejectConnectorRequests() {
+    for (const [id, waiter] of this.#waiting) {
+      if (!id.startsWith('k')) continue;
+      this.#waiting.delete(id);
+      waiter.reject(new Error('Connection lost. Check the connector list before trying again.'));
+    }
   }
 
   #hello() {

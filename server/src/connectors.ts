@@ -33,7 +33,7 @@
  *
  * server/connectors/README.md is the guide for writing one.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
 import { isBuiltin, registerHooks } from "node:module";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -129,6 +129,7 @@ export interface Connector<Item = unknown, Cursor = unknown, Config = Credential
 
 /** A connector as the app sees it. */
 export type ConnectorStatus = {
+  canAddGmailAccount?: boolean;
   name: string;
   label: string;
   description: string;
@@ -474,6 +475,46 @@ export class ConnectorHost {
     this.#credentials.set(name, values);
     log.info(`${name}: credentials updated (${Object.keys(values).join(", ")})`);
     void this.#load(loaded.file);
+  }
+
+  #canAddGmailAccount(loaded: Loaded): boolean {
+    // Existing installations may have installed the OAuth connector as gmail.ts.
+    if (loaded.name !== "gmail" && loaded.name !== "gmail-oauth") return false;
+    const keys = new Set(loaded.connector?.credentials?.map((field) => field.key));
+    return ["clientId", "clientSecret", "refreshToken"].every((key) => keys.has(key));
+  }
+
+  addGmailAccount(): void {
+    const loaded = [...this.#loaded.values()].find((entry) => this.#canAddGmailAccount(entry));
+    if (!loaded) {
+      try {
+        copyFileSync(join(EXAMPLES_DIR, "gmail-oauth.ts"), join(this.dir, "gmail-oauth.ts"), constants.COPYFILE_EXCL);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        throw new ConnectorError("Gmail connector already exists. Check its status in Settings.", 409);
+      }
+      return;
+    }
+
+    for (let index = 2; ; index++) {
+      const name = `gmail-account-${index}`;
+      const path = join(this.dir, `${name}.ts`);
+      const contents = [
+        `import gmail from ${JSON.stringify(`./${loaded.file}`)};`,
+        "export default {",
+        "  ...gmail,",
+        `  label: "Gmail bank alerts (account ${index})",`,
+        "  credentials: gmail.credentials?.map((field) => ({ ...field, env: undefined })),",
+        "};",
+        "",
+      ].join("\n");
+      try {
+        writeFileSync(path, contents, { flag: "wx" });
+        return; // The directory watcher loads it with its own credentials and state.
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
   }
 
   /** A dry run for the agent: fetch from the start (or the saved cursor), render a few items; nothing is saved or booked. */

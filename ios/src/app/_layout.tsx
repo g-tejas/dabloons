@@ -53,6 +53,7 @@ export default function RootLayout() {
               <Stack.Screen name="pair" options={{ headerShown: false, presentation: 'modal' }} />
               <Stack.Screen name="connector" options={{ headerShown: false, presentation: 'modal' }} />
               <Stack.Screen name="instructions" options={{ headerShown: false, presentation: 'modal' }} />
+              <Stack.Screen name="widgets" options={{ headerShown: false }} />
             </Stack>
             <AlertToast />
           </DabloonsProvider>

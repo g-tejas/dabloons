@@ -1,10 +1,10 @@
-import { ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View, Pressable } from 'react-native';
+import { Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View } from 'react-native';
 
 import { AccountName } from '@/components/account-name';
 import { AppColors } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
 import { homeCurrency } from '@/lib/settings';
-import { parentAccount, pathTo, share, type SpendNode } from '@/lib/spend-tree';
+import { parentAccount, pathTo, type SpendNode } from '@/lib/spend-tree';
 
 import { haptics } from './haptics';
 
@@ -50,56 +50,7 @@ export function Delta({ now, before, style }: { now: number; before: number | un
   );
 }
 
-/** What the middle of a ring says: the picked node, else the focus. */
-export function CenterLabel({
-  focus,
-  hover,
-  previous,
-  compare,
-  caption,
-  compact,
-}: {
-  focus: SpendNode;
-  hover: SpendNode | null;
-  previous: Map<string, SpendNode>;
-  compare: boolean;
-  caption: string;
-  compact?: boolean;
-}) {
-  const node = hover ?? focus;
-  const back = node.weight - node.amount;
-  return (
-    <View pointerEvents="none" style={styles.center}>
-      {node.kind === 'root' ? (
-        <Text numberOfLines={1} style={[styles.centerName, compact && styles.small]}>
-          {caption}
-        </Text>
-      ) : (
-        <NodeName color={AppColors.textSecondary} node={node} style={[styles.centerName, compact && styles.small]} />
-      )}
-      <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.centerValue, compact && styles.centerValueSmall]}>
-        {roundMoney(node.amount)}
-      </Text>
-      {compact ? null : compare ? (
-        <Delta before={previous.get(node.id)?.amount} now={node.amount} style={styles.centerSub} />
-      ) : hover ? (
-        <Text numberOfLines={1} style={styles.centerSub}>
-          {percent(share(hover))} of {hover.parent?.kind === 'root' ? 'spending' : 'this'}
-        </Text>
-      ) : back > 0.5 ? (
-        <Text numberOfLines={1} style={styles.centerSub}>
-          {roundMoney(back)} back
-        </Text>
-      ) : (
-        <Text numberOfLines={1} style={styles.centerSub}>
-          {node.count} {node.count === 1 ? 'payment' : 'payments'}
-        </Text>
-      )}
-    </View>
-  );
-}
-
-/** All spending › food › General: where the charts are; tap a step to go back to it. */
+/** All spending › food › General: where the tiles are; tap a step to go back to it. */
 export function Crumbs({ focus, onFocus }: { focus: SpendNode; onFocus: (node: SpendNode) => void }) {
   const path = pathTo(focus);
   return (
@@ -136,12 +87,6 @@ export function Crumbs({ focus, onFocus }: { focus: SpendNode; onFocus: (node: S
 
 const styles = StyleSheet.create({
   delta: { fontSize: 12, fontVariant: ['tabular-nums'], fontWeight: '700' },
-  center: { alignItems: 'center', gap: 1, position: 'absolute' },
-  centerName: { color: AppColors.textSecondary, fontSize: 13, fontWeight: '600', maxWidth: 150 },
-  small: { fontSize: 10, maxWidth: 76 },
-  centerValue: { color: AppColors.text, fontSize: 26, fontVariant: ['tabular-nums'], fontWeight: '700', letterSpacing: -0.8, maxWidth: 150 },
-  centerValueSmall: { fontSize: 15, letterSpacing: -0.3, maxWidth: 76 },
-  centerSub: { color: AppColors.textTertiary, fontSize: 12, fontVariant: ['tabular-nums'], fontWeight: '600', marginTop: 2 },
   crumbs: { alignItems: 'center', gap: 2, paddingHorizontal: 20 },
   crumbStep: { alignItems: 'center', flexDirection: 'row', gap: 2 },
   crumbArrow: { color: AppColors.textTertiary, fontSize: 15, marginHorizontal: 2 },

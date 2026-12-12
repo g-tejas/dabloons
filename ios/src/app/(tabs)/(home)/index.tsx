@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccountName } from '@/components/account-name';
 import { tabBarController } from '@/components/compact-tab-controller';
 import { SpendingBars } from '@/components/home/spending-bars';
-import { HomeRing } from '@/components/explore/home-ring';
+import { HomeTiles } from '@/components/explore/home-tiles';
 import { AppColors } from '@/constants/theme';
 import { formatMoney, today } from '@/lib/format';
 import type { Subscription } from '@/lib/ledger-db';
@@ -86,7 +86,7 @@ export default function HomeScreen() {
 
               <Section action={{ label: 'Explore', onPress: () => router.push('/explore') }} title="Where it went">
                 <View style={styles.card}>
-                  <HomeRing onInteracting={setExploring} />
+                  <HomeTiles onInteracting={setExploring} />
                 </View>
               </Section>
 

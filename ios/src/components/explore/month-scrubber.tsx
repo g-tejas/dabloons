@@ -14,8 +14,8 @@ const BAR_HEIGHT = 38;
 
 /**
  * The months as small bars of what was spent in each. Touch and drag along
- * them to scrub through time, a tick per month, and every chart above follows.
- * The switch on the right overlays the month before.
+ * them to scrub through time, a tick per month, and the tiles above follow.
+ * The switch on the right shows each tile's change from the month before.
  */
 export function MonthScrubber({
   periods,

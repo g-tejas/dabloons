@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccountName } from '@/components/account-name';
 import { tabBarController } from '@/components/compact-tab-controller';
 import { SpendingBars } from '@/components/home/spending-bars';
-import { SpendingDonut } from '@/components/home/spending-donut';
+import { HomeRing } from '@/components/explore/home-ring';
 import { AppColors } from '@/constants/theme';
 import { formatMoney, today } from '@/lib/format';
 import type { Subscription } from '@/lib/ledger-db';
@@ -28,6 +28,7 @@ export default function HomeScreen() {
   const { scrollRef, onScroll } = tabBarController.useCollapsingScroll('home');
   const { home, totals, balanceSeries, refreshing, online, error, alerts, subscriptions, refresh } = useDabloons();
   const [selected, setSelected] = useState<number | null>(null);
+  const [exploring, setExploring] = useState(false);
 
   const netWorth = useMemo(() => {
     const series = balanceSeries['net-worth'];
@@ -50,7 +51,7 @@ export default function HomeScreen() {
               tintColor={AppColors.textSecondary}
             />
           }
-          scrollEnabled={selected === null}
+          scrollEnabled={selected === null && !exploring}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
@@ -83,9 +84,9 @@ export default function HomeScreen() {
             <>
               <SpendingHero home={home} onSelect={setSelected} selected={selected} />
 
-              <Section subtitle="Last 30 days" title="Where it went">
+              <Section action={{ label: 'Explore', onPress: () => router.push('/explore') }} title="Where it went">
                 <View style={styles.card}>
-                  <SpendingDonut caption="30 days" categories={home.categories} total={home.total} />
+                  <HomeRing onInteracting={setExploring} />
                 </View>
               </Section>
 
@@ -294,14 +295,35 @@ function Sparkline({ points }: { points: LedgerPoint[] }) {
   );
 }
 
-function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+function Section({
+  title,
+  subtitle,
+  action,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: { label: string; onPress: () => void };
+  children: React.ReactNode;
+}) {
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <Text accessibilityRole="header" style={styles.sectionTitle}>
           {title}
         </Text>
-        {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
+        {action ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={10}
+            onPress={action.onPress}
+            style={({ pressed }) => [styles.sectionAction, pressed && styles.pressed]}>
+            <Text style={styles.sectionActionText}>{action.label}</Text>
+            <Ionicons color={AppColors.textSecondary} name="chevron-forward" size={14} />
+          </Pressable>
+        ) : subtitle ? (
+          <Text style={styles.sectionSubtitle}>{subtitle}</Text>
+        ) : null}
       </View>
       {children}
     </View>
@@ -377,6 +399,8 @@ const styles = StyleSheet.create({
   sectionHeader: { alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 },
   sectionTitle: { color: AppColors.text, fontSize: 21, fontWeight: '700', letterSpacing: -0.4 },
   sectionSubtitle: { color: AppColors.textTertiary, fontSize: 13 },
+  sectionAction: { alignItems: 'center', flexDirection: 'row', gap: 2 },
+  sectionActionText: { color: AppColors.textSecondary, fontSize: 14, fontWeight: '600' },
 
   card: {
     backgroundColor: AppColors.surface,

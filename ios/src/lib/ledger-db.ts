@@ -428,8 +428,6 @@ export type HomeStats = {
   total: number;
   /** The 30 days before those. */
   previousTotal: number;
-  /** Last 30 days by expense category (expenses:x), largest first. */
-  categories: { account: string; amount: number }[];
   /** The 5 largest expense postings of the last 30 days. */
   /** `title` is the note, else the payee; `payee` is set only when the note is the title. */
   biggest: { title: string; payee: string; account: string; date: string; amount: number }[];
@@ -439,7 +437,7 @@ export type HomeStats = {
 };
 
 export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<HomeStats> {
-  const [days, totals, categories, biggest, savings] = await Promise.all([
+  const [days, totals, biggest, savings] = await Promise.all([
     db.getAllAsync<{ date: string; amount: number }>(
       `WITH RECURSIVE grid(date) AS (
          SELECT date(?1, '-29 days') UNION ALL SELECT date(date, '+1 day') FROM grid WHERE date < ?1
@@ -453,12 +451,6 @@ export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<
       `SELECT coalesce(sum(amount) FILTER (WHERE date BETWEEN date(?1, '-29 days') AND ?1), 0) AS total,
               coalesce(sum(amount) FILTER (WHERE date BETWEEN date(?1, '-59 days') AND date(?1, '-30 days')), 0) AS previous
        FROM postings WHERE acct1 = 'expenses'`,
-      today,
-    ),
-    db.getAllAsync<{ account: string; amount: number }>(
-      `SELECT acct2 AS account, sum(amount) AS amount FROM postings
-       WHERE acct1 = 'expenses' AND date BETWEEN date(?1, '-29 days') AND ?1
-       GROUP BY acct2 HAVING sum(amount) > 0 ORDER BY amount DESC`,
       today,
     ),
     db.getAllAsync<{ title: string; payee: string; account: string; date: string; amount: number }>(
@@ -479,7 +471,6 @@ export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<
     days,
     total: totals?.total ?? 0,
     previousTotal: totals?.previous ?? 0,
-    categories,
     biggest,
     income: savings?.income ?? 0,
     spent: savings?.spent ?? 0,

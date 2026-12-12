@@ -84,9 +84,9 @@ function layout(root: SpendNode, aspect: number) {
 }
 
 /**
- * Spending as nested rectangles: the focus's children as tiles, each showing
- * its own children as faint lines. Tap a tile (or pinch out on it) to zoom in;
- * pinch in to come back out, following the fingers. Touch and hold, then
+ * Spending as nested rectangles: the focus's children as solid tiles. Tap a
+ * tile (or pinch out on it) to zoom in; pinch in to come back out, following
+ * the fingers. Touch and hold, then
  * slide, to read the tiles with a tick each.
  */
 export function Treemap({
@@ -310,12 +310,10 @@ function Tile({ node, box, zoom, width, height, hovered, dimmed }: { node: Spend
     return Skia.RRectXY(Skia.XYWHRect(s.x + inset, s.y + inset, Math.max(0, s.w - 2 * inset), Math.max(0, s.h - 2 * inset)), radius, radius);
   });
   const fill = useDerivedValue(() => Math.max(0, 1 - Math.abs(depth - zoom.d.value - 1)) * dim.value);
-  const line = useDerivedValue(() => Math.max(0, 1 - Math.abs(depth - zoom.d.value - 2)) * 0.5);
   const ring = useDerivedValue(() => lit.value * Math.max(0, 1 - Math.abs(depth - zoom.d.value - 1)));
   return (
     <>
       <RoundedRect color={node.color} opacity={fill} rect={rect} />
-      <RoundedRect color="#100F0E" opacity={line} rect={rect} strokeWidth={1.25} style="stroke" />
       <RoundedRect color="#F5F1EA" opacity={ring} rect={rect} strokeWidth={2.5} style="stroke" />
     </>
   );

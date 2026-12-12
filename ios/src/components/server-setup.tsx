@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppColors } from '@/constants/theme';
 import { checkServer, normalizeServerUrl, pairServer, parsePairLink } from '@/lib/server';
+import { simulatorArgument } from '../../modules/widget-preview';
 
 /**
  * First launch (no server yet), or the server no longer knows this
@@ -14,7 +15,7 @@ import { checkServer, normalizeServerUrl, pairServer, parsePairLink } from '@/li
  * from the Camera app lands here too.
  */
 export function ServerSetup({ unpairedUrl }: { unpairedUrl?: string }) {
-  const link = Linking.useURL();
+  const link = Linking.useURL() ?? simulatorArgument('DabloonsLink');
   const fromLink = link ? parsePairLink(link) : null;
   return (
     <SafeAreaView style={styles.screen}>

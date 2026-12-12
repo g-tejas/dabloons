@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -11,6 +11,7 @@ import { ServerSetup } from '@/components/server-setup';
 import { usePushNotifications } from '@/lib/notifications';
 import { serverToken, useServer } from '@/lib/server';
 import { DabloonsProvider } from '@/state/dabloons';
+import { simulatorArgument } from '../../modules/widget-preview';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -36,6 +37,15 @@ export default function RootLayout() {
 
   usePushNotifications();
   const server = useServer();
+  const paired = Boolean(server && serverToken());
+
+  // A script driving the simulator opens a screen with `-DabloonsOpen <path>`.
+  useEffect(() => {
+    const path = simulatorArgument('DabloonsOpen');
+    if (!paired || !path) return;
+    const timer = setTimeout(() => router.push(path as never), 1000);
+    return () => clearTimeout(timer);
+  }, [paired]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

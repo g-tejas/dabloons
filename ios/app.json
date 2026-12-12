@@ -67,8 +67,7 @@
               "ios": {
                 "contentMarginsDisabled": true,
                 "supportedFamilies": [
-                  "systemSmall",
-                  "systemMedium"
+                  "systemSmall"
                 ]
               }
             },
@@ -79,31 +78,6 @@
               "ios": {
                 "contentMarginsDisabled": true,
                 "supportedFamilies": [
-                  "systemSmall",
-                  "systemMedium"
-                ]
-              }
-            },
-            {
-              "name": "DabloonsDailySpend",
-              "displayName": "Daily spending",
-              "description": "This month's spending, day by day.",
-              "ios": {
-                "contentMarginsDisabled": true,
-                "supportedFamilies": [
-                  "systemSmall",
-                  "systemMedium"
-                ]
-              }
-            },
-            {
-              "name": "DabloonsBudget",
-              "displayName": "Budget",
-              "description": "This month's spending against your 3-month average.",
-              "ios": {
-                "contentMarginsDisabled": true,
-                "supportedFamilies": [
-                  "systemSmall",
                   "systemMedium"
                 ]
               }

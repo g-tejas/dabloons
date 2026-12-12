@@ -9,17 +9,15 @@ import { WidgetPreview } from '../../modules/widget-preview';
 type Family = 'systemSmall' | 'systemMedium';
 
 const WIDGETS: { name: string; title: string; families: Family[] }[] = [
-  { name: 'DabloonsExpenses', title: 'Spending pace', families: ['systemSmall', 'systemMedium'] },
-  { name: 'DabloonsCategories', title: 'Spending by category', families: ['systemSmall', 'systemMedium'] },
-  { name: 'DabloonsDailySpend', title: 'Daily spending', families: ['systemSmall', 'systemMedium'] },
-  { name: 'DabloonsBudget', title: 'Budget', families: ['systemSmall', 'systemMedium'] },
+  { name: 'DabloonsExpenses', title: 'Spending pace', families: ['systemSmall'] },
+  { name: 'DabloonsCategories', title: 'Spending by category', families: ['systemMedium'] },
   { name: 'DabloonsNetWorth', title: 'Net worth', families: ['systemSmall', 'systemMedium'] },
   { name: 'DabloonsPendingReview', title: 'Pending review', families: ['systemSmall'] },
 ];
 
 /**
  * Every home screen widget as WidgetKit would draw it, with the data last sent
- * to it, small and medium. `dabloons://widgets?only=A,B&mode=accented`
+ * to it, in the sizes it offers. `dabloons://widgets?only=A,B&mode=accented`
  * narrows it to some widgets and shows the tinted rendering.
  */
 export default function WidgetsScreen() {

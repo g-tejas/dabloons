@@ -1,19 +1,14 @@
-import { formatCompactMoney, formatMoney } from '@/lib/format';
+import { formatCompactMoney } from '@/lib/format';
 import type { MonthSpend } from '@/lib/ledger-db';
-import type { BudgetWidgetProps } from '@/widgets/expense-budget-widget';
 import type { CategoriesWidgetProps } from '@/widgets/expense-categories-widget';
-import type { DailyWidgetProps } from '@/widgets/expense-daily-widget';
 import type { ExpensesWidgetProps } from '@/widgets/expenses-widget';
 
 /** Muted categorical colours on the Pearl palette (as the Home donut); "other" is grey. */
 const CATEGORY_COLORS = ['#E6E0D6', '#D2A56E', '#8FB69B', '#B7A2C8', '#E58A7A'];
 const OTHER_COLOR = '#5A554E';
 const TOP_CATEGORIES = 4;
-/** Segments in the budget meter. */
-const SEGMENTS = 24;
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-const money = (value: number) => formatMoney(value, undefined, 0);
 
 function cumulative(values: number[]) {
   let total = 0;
@@ -31,8 +26,7 @@ function monthName(offset = 0) {
 export function buildExpenseWidgets(spend: MonthSpend) {
   const total = sum(spend.thisMonth);
   const month = monthName();
-  // A usual month: the last 3 averaged (their totals, and day by day their running totals).
-  const average = spend.previous.length ? sum(spend.previous.map(sum)) / spend.previous.length : 0;
+  // A usual month: the last 3 averaged, day by day their running totals.
   const runs = spend.previous.map(cumulative).filter((run) => run.length > 0);
   const usual = Array.from({ length: spend.daysInMonth }, (_, i) =>
     runs.length ? sum(runs.map((run) => run[Math.min(i, run.length - 1)])) / runs.length : 0,
@@ -56,8 +50,6 @@ export function buildExpenseWidgets(spend: MonthSpend) {
           ? 'On a usual pace'
           : `${formatCompactMoney(Math.abs(paceChange))} ${paceChange > 0 ? 'over' : 'under'} usual`,
     totalCompactLabel: formatCompactMoney(total),
-    totalLabel: money(total),
-    usualLabel: usualSoFar > 0 ? `Usually ${formatCompactMoney(usualSoFar)} by now` : '',
   };
 
   // Categories: the largest ones this month, the rest as "other".
@@ -82,47 +74,5 @@ export function buildExpenseWidgets(spend: MonthSpend) {
     totalCompactLabel: formatCompactMoney(total),
   };
 
-  // Daily: a bar per day of the month, today highlighted, the rest of the month as stubs.
-  const peak = Math.max(...spend.thisMonth, 1);
-  const todaySpend = spend.thisMonth[spend.day - 1] || 0;
-  const biggest = spend.thisMonth.reduce((best, value, index) => (value > spend.thisMonth[best] ? index : best), 0);
-  const daily: DailyWidgetProps = {
-    // Square root, so one big day does not flatten the rest.
-    bars: Array.from({ length: spend.daysInMonth }, (_, i) => (i < spend.day ? Math.sqrt(spend.thisMonth[i] / peak) : -1)),
-    biggestLabel:
-      total > 0 ? `Biggest: ${biggest + 1} ${month.slice(0, 3)} · ${formatCompactMoney(spend.thisMonth[biggest])}` : '',
-    dayIndex: spend.day - 1,
-    averageLabel: `Average ${formatCompactMoney(total / spend.day)} a day`,
-    monthLabel: month,
-    todayLabel: `Today ${formatCompactMoney(todaySpend)}`,
-    totalCompactLabel: formatCompactMoney(total),
-    totalLabel: money(total),
-  };
-
-  // Budget: the month against the average of the last 3 full months.
-  const target = average;
-  const daysLeft = spend.daysInMonth - spend.day;
-  const left = target - total;
-  const budget: BudgetWidgetProps = {
-    filled: target > 0 ? Math.min(SEGMENTS, Math.round((total / target) * SEGMENTS)) : 0,
-    hasTarget: target > 0,
-    leftLabel:
-      target <= 0
-        ? 'Needs 3 months of history'
-        : left >= 0
-          ? `${formatCompactMoney(left)} left`
-          : `${formatCompactMoney(-left)} over`,
-    over: target > 0 && total > target,
-    // Where an even spread would put you today.
-    paceSegment: Math.min(SEGMENTS - 1, Math.floor((spend.day / spend.daysInMonth) * SEGMENTS)),
-    perDayLabel:
-      target > 0 && left > 0 && daysLeft > 0 ? `${formatCompactMoney(left / daysLeft)} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}` : '',
-    segments: SEGMENTS,
-    targetLabel: `of ${money(target)}`,
-    targetNote: 'Your 3-month average',
-    totalCompactLabel: formatCompactMoney(total),
-    totalLabel: money(total),
-  };
-
-  return { pace, categories, daily, budget };
+  return { pace, categories };
 }

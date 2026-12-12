@@ -15,28 +15,36 @@ import { createWidget, type WidgetEnvironment } from 'expo-widgets';
 export type CategoriesWidgetProps = {
   monthLabel: string;
   /** The largest categories this month, then "Other". */
-  slices: { name: string; amount: number; amountLabel: string; shareLabel: string; color: string }[];
+  slices: {
+    name: string;
+    amount: number;
+    amountLabel: string;
+    shareLabel: string;
+    color: string;
+  }[];
   totalCompactLabel: string;
 };
 
-/** This month's spending by category as a ring, the total in the middle. */
+/** This month's spending by category: a ring with the total in the middle, and a legend (medium only). */
 const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvironment) => {
   'widget';
   'use no memo';
 
   // The widget runtime does not flatten nested child arrays: a mapped list must
   // be a container's only child.
-  const isSmall = environment.widgetFamily === 'systemSmall';
-  const isFullColor =
-    environment.widgetRenderingMode == null || environment.widgetRenderingMode === 'fullColor';
+  const isFullColor = environment.widgetRenderingMode == null || environment.widgetRenderingMode === 'fullColor';
   const primary = isFullColor ? '#F5F1EA' : '#FFFFFF';
   const secondary = isFullColor ? '#B1AAA0' : '#D1D1D6';
   const tertiary = isFullColor ? '#787168' : '#A1A1A6';
   const slices = props.slices || [];
-  const ring = isSmall ? 112 : 128;
+  const ring = 128;
   const data =
     slices.length > 0
-      ? slices.map((slice) => ({ x: slice.name, y: slice.amount, color: isFullColor ? slice.color : primary }))
+      ? slices.map((slice) => ({
+          x: slice.name,
+          y: slice.amount,
+          color: isFullColor ? slice.color : primary,
+        }))
       : [{ x: 'none', y: 1, color: isFullColor ? '#2A2724' : '#FFFFFF33' }];
 
   const Ring = () => {
@@ -56,7 +64,7 @@ const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvir
         <VStack spacing={0}>
           <Text
             modifiers={[
-              font({ size: isSmall ? 18 : 20, weight: 'semibold', design: 'rounded' }),
+              font({ size: 20, weight: 'semibold', design: 'rounded' }),
               foregroundStyle(primary),
               lineLimit(1),
               minimumScaleFactor(0.6),
@@ -80,13 +88,26 @@ const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvir
       <VStack alignment="leading" spacing={7} modifiers={[frame({ maxWidth: Infinity })]}>
         {slices.map((slice, i) => (
           <HStack key={i} spacing={7} modifiers={[frame({ maxWidth: Infinity })]}>
-            <Circle modifiers={[frame({ height: 8, width: 8 }), foregroundStyle(isFullColor ? slice.color : primary)]} />
+            <Circle
+              modifiers={[frame({ height: 8, width: 8 }), foregroundStyle(isFullColor ? slice.color : primary)]}
+            />
             <Text
-              modifiers={[font({ size: 13, weight: 'medium' }), foregroundStyle(primary), lineLimit(1), minimumScaleFactor(0.8)]}>
+              modifiers={[
+                font({ size: 13, weight: 'medium' }),
+                foregroundStyle(primary),
+                lineLimit(1),
+                minimumScaleFactor(0.8),
+              ]}>
               {slice.name}
             </Text>
             <Spacer />
-            <Text modifiers={[font({ size: 13, weight: 'medium' }), foregroundStyle(secondary), lineLimit(1), monospacedDigit()]}>
+            <Text
+              modifiers={[
+                font({ size: 13, weight: 'medium' }),
+                foregroundStyle(secondary),
+                lineLimit(1),
+                monospacedDigit(),
+              ]}>
               {slice.amountLabel}
             </Text>
           </HStack>
@@ -102,20 +123,23 @@ const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvir
         clipShape('containerRelativeShape'),
         frame({ maxHeight: Infinity, maxWidth: Infinity }),
       ]}>
-      {isSmall ? (
+      <HStack
+        spacing={20}
+        modifiers={[frame({ maxHeight: Infinity, maxWidth: Infinity }), padding({ horizontal: 20, vertical: 16 })]}>
         <Ring />
-      ) : (
-        <HStack spacing={20} modifiers={[frame({ maxHeight: Infinity, maxWidth: Infinity }), padding({ horizontal: 20, vertical: 16 })]}>
-          <Ring />
-          {slices.length > 0 ? (
-            <Legend />
-          ) : (
-            <Text modifiers={[font({ size: 13, weight: 'medium' }), foregroundStyle(secondary), frame({ maxWidth: Infinity })]}>
-              Nothing spent yet
-            </Text>
-          )}
-        </HStack>
-      )}
+        {slices.length > 0 ? (
+          <Legend />
+        ) : (
+          <Text
+            modifiers={[
+              font({ size: 13, weight: 'medium' }),
+              foregroundStyle(secondary),
+              frame({ maxWidth: Infinity }),
+            ]}>
+            Nothing spent yet
+          </Text>
+        )}
+      </HStack>
     </ZStack>
   );
 };

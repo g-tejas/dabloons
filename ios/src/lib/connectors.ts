@@ -2,6 +2,7 @@ import type { ConnectorStatus } from '@/lib/protocol';
 
 /** One line on how a connector is doing: what it still needs, its error, or when it last checked. */
 export function statusText(connector: ConnectorStatus): string {
+  if (connector.on === false) return 'Off';
   if (!connector.enabled) {
     const missing = connector.credentials.filter((field) => !field.optional && !field.set);
     return connector.error && !missing.length ? connector.error : missing.length ? `Needs ${missing.map((field) => field.label).join(', ')}` : 'Off';

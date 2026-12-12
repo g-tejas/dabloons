@@ -23,7 +23,9 @@
  *   hello    {app, version, push?: {token, environment}}   the APNs token for this device
  *   confirm  {id, revision}                         remove the `!`; `revision` must still match
  *   connector.configure {name, values}              set credentials ("" removes one); secrets are
- *                                                   never sent back, only whether they are set
+ *                                                   never sent back, only whether they are set;
+ *                                                   setting one turns the connector on
+ *   connector.switch {name, on}                     turn a connector on or off
  *
  * The ledger database itself stays a plain HTTP download (GET /v1/snapshot,
  * with an ETag); the socket only says when there is a new one.
@@ -118,6 +120,7 @@ export class ProtocolHub {
     const configured = this.#agent.configured;
     const agent: ConnectorStatus = {
       name: "agent",
+      on: true,
       label: "AI agent",
       description: "The ledger agent's model, through OpenRouter. Without a key it cannot answer or run connectors.",
       enabled: configured,
@@ -179,6 +182,13 @@ export class ProtocolHub {
           } else {
             this.#connectors.configure(name, strings);
           }
+          reply("ack");
+          return;
+        }
+        case "connector.switch": {
+          if (typeof data.name !== "string" || typeof data.on !== "boolean" || data.name === "agent") throw new EditError("connector.switch needs a connector's name and on", 422);
+          this.#connectors.switch(data.name, data.on);
+          log.info(`${data.name} turned ${data.on ? "on" : "off"} by ${device.name}`);
           reply("ack");
           return;
         }

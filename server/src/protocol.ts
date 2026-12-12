@@ -22,7 +22,6 @@
  * App → server
  *   hello    {app, version, push?: {token, environment}}   the APNs token for this device
  *   confirm  {id, revision}                         remove the `!`; `revision` must still match
- *   connector.addGmailAccount {}                    provision a Gmail OAuth connector
  *   connector.configure {name, values}              set credentials ("" removes one); secrets are
  *                                                   never sent back, only whether they are set
  *
@@ -119,7 +118,6 @@ export class ProtocolHub {
     const configured = this.#agent.configured;
     const agent: ConnectorStatus = {
       name: "agent",
-      canAddGmailAccount: true,
       label: "AI agent",
       description: "The ledger agent's model, through OpenRouter. Without a key it cannot answer or run connectors.",
       enabled: configured,
@@ -163,11 +161,6 @@ export class ProtocolHub {
             if (current?.token !== token || current.environment !== environment) this.#devices.setPush(device.id, { token, environment });
           }
           log.info(`device ${device.name} (${device.id}) connected: ${String(data.app ?? "app")} ${String(data.version ?? "")}`.trim());
-          reply("ack");
-          return;
-        }
-        case "connector.addGmailAccount": {
-          this.#connectors.addGmailAccount();
           reply("ack");
           return;
         }

@@ -108,7 +108,6 @@ types are ignored, so either side can add messages.
 | app → server | `hello` | `{app, protocol, push?: {token, environment}}`: the APNs token |
 | app → server | `confirm` | `{id, revision}`: remove the `!` (`conflict` if the transaction changed) |
 | app → server | `connector.configure` | `{name, values}`: set credentials (`""` removes one); `name` `agent` for the agent's key |
-| app → server | `connector.addGmailAccount` | `{}`: add a Gmail OAuth connector with its own credentials and sync history |
 
 Every change goes to every connected device. The app keeps confirms until they
 are answered and sends them again after a reconnect.

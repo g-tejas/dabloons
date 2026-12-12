@@ -93,3 +93,36 @@ export default example;
   check`, notify only when the user must act, end with a short reply.
 - After writing or changing one, run `connector_test` (it fetches and renders
   without saving or booking anything) and `connectors_status`.
+
+## Gmail bank alerts
+
+On an existing server, copy `server/connectors/gmail-oauth.ts` into the server's
+connector directory (default `~/.dabloons/connectors`). It is included among
+the default connector files for fresh setups. Open **Settings → Connectors →
+Gmail bank alerts (Google sign-in)** in your current app.
+
+Enable the [Gmail API](https://developers.google.com/workspace/gmail/api/quickstart/python)
+in a Google Cloud project and create a **Desktop app** OAuth client. Download
+its JSON and run `python server/connectors/authorize-gmail.py PATH_TO_CLIENT_JSON`
+on the computer where you will sign in. Select the dedicated alerts inbox and
+enter the three values printed by the helper in that connector's settings.
+Keep the JSON and refresh token private.
+
+For another Gmail account, create a second file such as `gmail-second.ts`
+next to the installed connector. Use the actual filename of your first Gmail
+connector in the import.
+
+```ts
+import gmail from "./gmail-oauth.ts";
+
+export default { ...gmail, label: "Gmail bank alerts (second account)" };
+```
+
+The server loads the new file automatically and sends the new connector to
+paired apps. Each filename has separate credentials and sync history.
+Authorize the second inbox and enter its values in the new connector.
+
+The connector checks for new inbox messages every 15 minutes. The first
+successful check records where to begin. Send a test alert after it says
+**Checked**. Gmail access is read-only. New message text is sent to your
+configured AI provider for processing, so use a dedicated inbox for alerts.

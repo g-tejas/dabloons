@@ -1,17 +1,16 @@
 /**
- * Spending as a tree, for the Explore charts and Home's ring.
+ * Spending as a tree, for Explore's tiles and Home's.
  *
  * Expense postings (the `postings` table, pending included, as Home counts
- * them) become a tree: categories (expenses:x) → sub-accounts → merchants. An
- * account with sub-accounts and postings of its own gets a "General" child for
- * those. Small children are grouped into an "N more" node, so no level has more
- * than MAX_CHILDREN. Every node has a global angular span (a0..a1, fractions of
- * the circle) that the radial charts zoom into, and a stable colour.
+ * them) become a tree: categories (expenses:x) → sub-accounts → payees, as the
+ * journal writes them. An account with sub-accounts and postings of its own
+ * gets a "General" child for those. Small children are grouped into an "N
+ * more" node, so no level has more than MAX_CHILDREN. Every node has a stable
+ * colour.
  *
  * `amount` is the net spend under a node (refunds included); `weight` is what a
- * slice, tile or flow is sized by: the sum of its children's, counting only
- * children that spent more than they got back. `weight - amount` is the money
- * that came back.
+ * tile is sized by: the sum of its children's, counting only children that
+ * spent more than they got back. `weight - amount` is the money that came back.
  */
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -32,12 +31,12 @@ export type SpendRow = {
 export type NodeKind = 'root' | 'account' | 'general' | 'payee' | 'other';
 
 export type SpendNode = {
-  /** Stable across periods: the account, `<account>#general`, `<parent>/<merchant>`, `<parent>#other`. */
+  /** Stable across periods: the account, `<account>#general`, `<parent>/<payee>`, `<parent>#other`. */
   id: string;
   kind: NodeKind;
   /** The account the node is (or the nearest one above it). */
   account: string;
-  /** For payees the merchant, for "General" and "N more" their text, for accounts the last segment. */
+  /** For payees the payee, for "General" and "N more" their text, for accounts the last segment. */
   label: string;
   amount: number;
   weight: number;
@@ -48,8 +47,6 @@ export type SpendNode = {
   /** Largest first; an "N more" node last. */
   children: SpendNode[];
   rows: SpendRow[];
-  a0: number;
-  a1: number;
 };
 
 export const MAX_CHILDREN = 10;
@@ -182,41 +179,6 @@ export function periodTotals(rows: SpendRow[], periods: Period[]) {
   return periods.map((period) => rowsIn(rows, period).reduce((sum, row) => sum + row.amount, 0));
 }
 
-// --- merchants ----------------------------------------------------------------
-
-const VOWEL = /[aeiouy]/i;
-
-/**
- * A merchant name from a bank's payee text: `Grab* A-A5WCX9GGW` → Grab,
- * `SQ *RADIO TACO` → Radio Taco, `BUS/MRT 969698576` → Bus/MRT, `NUHS PTE LTD` → NUHS.
- */
-export function merchant(payee: string): string {
-  let name = payee.trim();
-  const star = name.indexOf('*');
-  if (star >= 0) {
-    const before = name.slice(0, star).trim();
-    const after = name.slice(star + 1).trim();
-    name = before.length > 3 || !after ? before : after;
-  }
-  name = name
-    .split(/\s+/)
-    .filter((word) => (word.match(/\d/g)?.length ?? 0) < 4)
-    .join(' ');
-  for (;;) {
-    const next = name.replace(/[\s,.-]*\b(PTE|PTY|LTD|LIMITED|INC|LLC|CO|L)\.?$/i, '').trim();
-    if (next === name) break;
-    name = next;
-  }
-  name = name.replace(/[\s\-–,.:;#]+$/, '').trim();
-  if (!name) return payee.trim() || 'Unknown';
-  if (name === name.toUpperCase()) {
-    name = name.replace(/[A-Za-z]+/g, (word) =>
-      word.length >= 3 && !VOWEL.test(word) ? word : word[0] + word.slice(1).toLowerCase(),
-    );
-  }
-  return name;
-}
-
 // --- colours ------------------------------------------------------------------
 
 /** Muted categorical colours on the Pearl palette, given to categories by all-time spend. */
@@ -278,7 +240,7 @@ export function categoryColors(rows: SpendRow[]) {
 // --- the tree -----------------------------------------------------------------
 
 function blank(kind: NodeKind, id: string, account: string, label: string): SpendNode {
-  return { id, kind, account, label, amount: 0, weight: 0, count: 0, depth: 0, color: NEUTRAL, parent: null, children: [], rows: [], a0: 0, a1: 0 };
+  return { id, kind, account, label, amount: 0, weight: 0, count: 0, depth: 0, color: NEUTRAL, parent: null, children: [], rows: [] };
 }
 
 /** Fill a node from its children: totals, then the positive ones largest first, the tail grouped. */
@@ -304,11 +266,11 @@ function group(node: SpendNode, kids: SpendNode[]): SpendNode[] {
 function payees(rows: SpendRow[], parent: string): SpendNode[] {
   const byName = new Map<string, SpendRow[]>();
   for (const row of rows) {
-    const key = merchant(row.payee || row.title).toLowerCase();
-    byName.set(key, [...(byName.get(key) ?? []), row]);
+    const name = row.payee || row.title;
+    byName.set(name, [...(byName.get(name) ?? []), row]);
   }
-  return [...byName.entries()].map(([key, list]) => {
-    const node = blank('payee', `${parent}/${key}`, list[0].account, merchant(list[0].payee || list[0].title));
+  return [...byName.entries()].map(([name, list]) => {
+    const node = blank('payee', `${parent}/${name}`, list[0].account, name);
     node.rows = list;
     node.count = list.length;
     node.amount = list.reduce((sum, row) => sum + row.amount, 0);
@@ -337,12 +299,10 @@ function fromAccount(raw: Raw, root: boolean): SpendNode {
   return node;
 }
 
-/** Depth, parent, angular span and colour, top down. */
-function place(node: SpendNode, parent: SpendNode | null, a0: number, a1: number, colors: Map<string, string>, base: string, index: number, top: boolean) {
+/** Depth, parent and colour, top down. */
+function place(node: SpendNode, parent: SpendNode | null, colors: Map<string, string>, base: string, index: number, top: boolean) {
   node.parent = parent;
   node.depth = parent ? parent.depth + 1 : 0;
-  node.a0 = a0;
-  node.a1 = a1;
   node.color =
     !parent ? NEUTRAL
     : node.kind === 'other' ? (top ? NEUTRAL : mix(base, BACKDROP, 0.55))
@@ -351,12 +311,7 @@ function place(node: SpendNode, parent: SpendNode | null, a0: number, a1: number
   const childBase = node.kind === 'other' ? base : node.color;
   const offset = node.kind === 'other' ? index : 0;
   const childTop = !parent || (top && node.kind === 'other');
-  let at = a0;
-  node.children.forEach((child, i) => {
-    const span = node.weight ? (child.weight / node.weight) * (a1 - a0) : 0;
-    place(child, node, at, at + span, colors, childBase, offset + i, childTop);
-    at += span;
-  });
+  node.children.forEach((child, i) => place(child, node, colors, childBase, offset + i, childTop));
 }
 
 /** The spending tree of some expense rows (`rowsIn`). */
@@ -377,7 +332,7 @@ export function buildSpendTree(rows: SpendRow[], colors: Map<string, string>): S
     raw.rows.push(row);
   }
   const root = fromAccount(top, true);
-  place(root, null, 0, 1, colors, NEUTRAL, 0, false);
+  place(root, null, colors, NEUTRAL, 0, false);
   return root;
 }
 
@@ -414,17 +369,4 @@ export function parentAccount(node: SpendNode) {
   let at = node.parent;
   while (at && at.kind === 'other') at = at.parent;
   return at?.account;
-}
-
-/** Income in a period by revenue account (revenues:x), largest first. */
-export function incomeSources(rows: SpendRow[], period: Period) {
-  const totals = new Map<string, number>();
-  for (const row of rowsIn(rows, period, 'revenues')) {
-    const key = category(row.account);
-    totals.set(key, (totals.get(key) ?? 0) - row.amount);
-  }
-  return [...totals.entries()]
-    .filter(([, amount]) => amount > 0.005)
-    .sort((a, b) => b[1] - a[1])
-    .map(([account, amount]) => ({ account, amount }));
 }

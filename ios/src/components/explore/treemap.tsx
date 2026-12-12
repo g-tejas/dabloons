@@ -4,13 +4,17 @@ import { Canvas, RoundedRect, Skia } from '@shopify/react-native-skia';
 import { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { ink, share, type SpendNode } from '@/lib/spend-tree';
 
 import { haptics } from './haptics';
 import { Delta, NodeName, percent, roundMoney } from './node-name';
-import { HOLD_MS, MOVE } from './radial-chart';
+
+/** How every zoom moves. */
+const MOVE = { duration: 560, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+/** How long a touch is held before sliding reads the tiles. */
+const HOLD_MS = 200;
 
 type Box = { x: number; y: number; w: number; h: number };
 type Zoom = { x: SharedValue<number>; y: SharedValue<number>; w: SharedValue<number>; h: SharedValue<number>; d: SharedValue<number> };
@@ -102,8 +106,8 @@ export function Treemap({
   hover: SpendNode | null;
   width: number;
   height: number;
-  previous: Map<string, SpendNode>;
-  compare: boolean;
+  previous?: Map<string, SpendNode>;
+  compare?: boolean;
   onHover: (node: SpendNode | null) => void;
   onFocus: (node: SpendNode) => void;
   onInteracting?: (active: boolean) => void;
@@ -249,12 +253,12 @@ export function Treemap({
         {focus.children.map((node) => (
           <TileLabel
             box={boxes.get(node.id)!}
-            compare={compare}
+            compare={!!compare}
             dimmed={!!hover && node !== hover}
             height={height}
             key={node.id}
             node={node}
-            previous={previous.get(node.id)?.amount}
+            previous={previous?.get(node.id)?.amount}
             width={width}
             zoom={zoom}
           />
@@ -360,7 +364,7 @@ function TileLabel({
         <Text numberOfLines={1} style={[styles.labelAmount, { color }]}>
           {roundMoney(node.amount)} <Text style={styles.labelShare}>{percent(share(node))}</Text>
         </Text>
-        {compare ? <Delta before={previous} now={node.amount} style={styles.labelDelta} /> : null}
+        {compare ? <Delta before={previous} now={node.amount} style={[styles.labelDelta, { color }]} /> : null}
       </Animated.View>
     </Animated.View>
   );

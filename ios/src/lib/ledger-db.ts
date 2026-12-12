@@ -318,42 +318,56 @@ export async function loadDayStats(db: SQLiteDatabase): Promise<DayStats> {
   return { days, maxSpend: rows[0]?.max_spend || 0, maxAmount: rows[0]?.max_amount || 0 };
 }
 
-export type ExpenseSummary = {
-  /** Spend over the trailing 30 days, and the 30 before that. */
-  currentTotal: number;
-  previousTotal: number;
-  /** 12 whole weeks (Sunday to Saturday) ending with this week: spend per day. */
-  heatmap: LedgerSeriesPoint[];
+export type MonthSpend = {
+  /** Today's day of the month (1-based) and the month's length. */
+  day: number;
+  daysInMonth: number;
+  /** Spend on each day of this month up to today (index 0 is the 1st). */
+  thisMonth: number[];
+  /** Spend on each day of last month. */
+  lastMonth: number[];
+  /** This month so far by expense category (expenses:x), largest first. */
+  categories: { name: string; amount: number }[];
+  /** Average spend of the last 3 full months. */
+  average: number;
 };
 
-/** Reconciled spending for the expenses widget, as of `today` (YYYY-MM-DD). */
-export async function loadExpenseSummary(db: SQLiteDatabase, today: string): Promise<ExpenseSummary> {
-  const [totals, heatmap] = await Promise.all([
-    db.getFirstAsync<{ current_total: number; previous_total: number }>(
+/** Reconciled spending for the expense widgets, as of `today` (YYYY-MM-DD). */
+export async function loadMonthSpend(db: SQLiteDatabase, today: string): Promise<MonthSpend> {
+  const [days, categories, average] = await Promise.all([
+    db.getAllAsync<{ date: string; spend: number }>(
       `WITH ${LEDGER_CTES}
-       SELECT coalesce(sum(spend) FILTER (WHERE date BETWEEN date(?1, '-29 days') AND ?1), 0) AS current_total,
-              coalesce(sum(spend) FILTER (WHERE date BETWEEN date(?1, '-59 days') AND date(?1, '-30 days')), 0)
-                AS previous_total
-       FROM txn WHERE mark <> '!'`,
+       SELECT date, sum(spend) AS spend FROM txn
+       WHERE mark <> '!' AND spend > 0 AND date BETWEEN date(?1, 'start of month', '-1 month') AND ?1
+       GROUP BY date`,
       today,
     ),
-    db.getAllAsync<LedgerSeriesPoint>(
-      `WITH RECURSIVE ${LEDGER_CTES},
-       grid(date) AS (
-         SELECT date(?1, 'weekday 6', '-83 days')
-         UNION ALL SELECT date(date, '+1 day') FROM grid WHERE date < date(?1, 'weekday 6')
-       )
-       SELECT g.date, coalesce(sum(t.spend), 0) AS value
-       FROM grid g LEFT JOIN txn t ON t.date = g.date AND t.mark <> '!'
-       GROUP BY g.date ORDER BY g.date`,
+    db.getAllAsync<{ name: string; amount: number }>(
+      `WITH ${LEDGER_CTES}
+       SELECT category AS name, sum(v) AS amount FROM pv
+       WHERE root = 'expenses' AND v > 0 AND mark <> '!' AND date BETWEEN date(?1, 'start of month') AND ?1
+       GROUP BY category ORDER BY amount DESC`,
+      today,
+    ),
+    db.getFirstAsync<{ average: number }>(
+      `WITH ${LEDGER_CTES}
+       SELECT coalesce(sum(spend), 0) / 3.0 AS average FROM txn
+       WHERE mark <> '!' AND date >= date(?1, 'start of month', '-3 months') AND date < date(?1, 'start of month')`,
       today,
     ),
   ]);
-  return {
-    currentTotal: totals?.current_total || 0,
-    previousTotal: totals?.previous_total || 0,
-    heatmap,
-  };
+  const [year, month, day] = today.split('-').map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const lastMonthDays = new Date(year, month - 1, 0).getDate();
+  const thisMonth = Array<number>(day).fill(0);
+  const lastMonth = Array<number>(lastMonthDays).fill(0);
+  const prefix = today.slice(0, 7);
+  for (const row of days) {
+    const index = Number(row.date.slice(8, 10)) - 1;
+    if (row.date.startsWith(prefix)) thisMonth[index] = row.spend;
+    else lastMonth[index] = row.spend;
+  }
+  return { day, daysInMonth, thisMonth, lastMonth, categories, average: average?.average || 0 };
 }
 
 /**

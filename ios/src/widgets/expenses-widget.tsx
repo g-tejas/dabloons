@@ -13,63 +13,72 @@ import {
 import { createWidget, type WidgetEnvironment } from 'expo-widgets';
 
 export type ExpensesWidgetProps = {
-  expenseCompactLabel: string;
-  expenseLabel: string;
-  heatmapLevels: number[];
-  trendDirection: 'down' | 'flat' | 'up';
-  trendLabel: string;
+  /** This month's running total per day so far, 0–1 of the chart's height. */
+  current: number[];
+  /** Last month's running total for every day of this month, same scale. */
+  ghost: number[];
+  lastMonthLabel: string;
+  monthLabel: string;
+  paceDirection: 'down' | 'flat' | 'up';
+  paceLabel: string;
+  totalCompactLabel: string;
+  totalLabel: string;
   updatedLabel: string;
 };
 
+/** Month-to-date spending against last month's pace: a burn-up of daily columns. */
 const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironment) => {
   'widget';
   'use no memo';
 
-  const heatColors = ['#2A2724', '#492725', '#723A36', '#AA514B', '#FF827A'];
   const isSmall = environment.widgetFamily === 'systemSmall';
   const isFullColor =
     environment.widgetRenderingMode == null || environment.widgetRenderingMode === 'fullColor';
   const primary = isFullColor ? '#F5F1EA' : '#FFFFFF';
-  const secondary = isFullColor ? '#B1AAA0' : '#D1D1D6';
   const tertiary = isFullColor ? '#787168' : '#A1A1A6';
-  // Expense semantics are intentionally inverted: spending less is positive.
-  const trendColor =
-    props.trendDirection === 'down'
+  const ghostColor = isFullColor ? '#34312C' : '#FFFFFF40';
+  const under = isFullColor ? '#E6E0D6' : '#FFFFFF';
+  const over = isFullColor ? '#FF827A' : '#FFFFFF';
+  // Spending less is positive.
+  const paceColor =
+    props.paceDirection === 'down'
       ? isFullColor
         ? '#8FB69B'
         : primary
-      : props.trendDirection === 'up'
+      : props.paceDirection === 'up'
         ? isFullColor
           ? '#FF827A'
           : primary
         : tertiary;
-  const visibleLevels = (props.heatmapLevels || []).slice(isSmall ? -42 : -84);
-  const weekCount = isSmall ? 6 : 12;
-  const weeks = Array.from({ length: weekCount }, (_, week) =>
-    visibleLevels.slice(week * 7, week * 7 + 7),
-  );
-  const cellSize = isSmall ? 8 : 11;
-  const cellGap = isSmall ? 2 : 3;
+  const ghost = props.ghost || [];
+  const current = props.current || [];
+  const height = isSmall ? 46 : 62;
 
-  const Heatmap = () => {
+  const Burnup = () => {
     'use no memo';
 
     return (
-      <HStack alignment="top" spacing={cellGap}>
-        {weeks.map((days, week) => (
-          <VStack key={week} spacing={cellGap}>
-            {days.map((level, day) => (
+      <HStack alignment="bottom" spacing={isSmall ? 1 : 2} modifiers={[frame({ height, maxWidth: Infinity })]}>
+        {ghost.map((g, i) => {
+          const c = i < current.length ? current[i] : -1;
+          return (
+            <ZStack key={i} alignment="bottom" modifiers={[frame({ height, maxWidth: Infinity, alignment: 'bottom' })]}>
               <RoundedRectangle
-                key={day}
-                cornerRadius={2.5}
-                modifiers={[
-                  frame({ height: cellSize, width: cellSize }),
-                  foregroundStyle(isFullColor ? heatColors[level] || heatColors[0] : primary),
-                ]}
+                cornerRadius={1}
+                modifiers={[frame({ height: Math.max(1, g * height) }), foregroundStyle(ghostColor)]}
               />
-            ))}
-          </VStack>
-        ))}
+              {c >= 0 ? (
+                <RoundedRectangle
+                  cornerRadius={1}
+                  modifiers={[
+                    frame({ height: Math.max(1.5, c * height) }),
+                    foregroundStyle(c > g + 0.001 ? over : under),
+                  ]}
+                />
+              ) : null}
+            </ZStack>
+          );
+        })}
       </HStack>
     );
   };
@@ -87,11 +96,11 @@ const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironme
         spacing={0}
         modifiers={[
           frame({ maxHeight: Infinity, maxWidth: Infinity, alignment: 'topLeading' }),
-          padding({ all: 16 }),
+          padding({ all: isSmall ? 14 : 16 }),
         ]}>
         <HStack spacing={8} modifiers={[frame({ maxWidth: Infinity })]}>
-          <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle(primary)]}>
-            Expenses
+          <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle(primary), lineLimit(1)]}>
+            {isSmall ? 'Spent' : props.monthLabel || 'This month'}
           </Text>
           <Spacer />
           <Text modifiers={[font({ size: 10, weight: 'medium' }), foregroundStyle(tertiary)]}>
@@ -103,65 +112,62 @@ const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironme
 
         {isSmall ? (
           <VStack alignment="leading" spacing={6}>
-            <HStack spacing={8} modifiers={[frame({ maxWidth: Infinity })]}>
-              <VStack alignment="leading" spacing={2}>
-                <Text modifiers={[font({ size: 10, weight: 'medium' }), foregroundStyle(secondary)]}>
-                  Last 30 days
-                </Text>
-                <Text
-                  modifiers={[
-                    font({ size: 22, weight: 'semibold' }),
-                    foregroundStyle(primary),
-                    lineLimit(1),
-                    minimumScaleFactor(0.72),
-                    monospacedDigit(),
-                  ]}>
-                  {props.expenseCompactLabel || '$0'}
-                </Text>
-              </VStack>
-              <Spacer />
-              <Heatmap />
-            </HStack>
-            <Text
-              modifiers={[
-                font({ size: 10, weight: 'medium' }),
-                foregroundStyle(trendColor),
-                lineLimit(1),
-                minimumScaleFactor(0.8),
-              ]}>
-              {props.trendLabel || 'No change vs prior 30D'}
-            </Text>
-          </VStack>
-        ) : (
-          <HStack spacing={18} modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' })]}>
-            <VStack alignment="leading" spacing={4}>
-              <Text modifiers={[font({ size: 11, weight: 'medium' }), foregroundStyle(secondary)]}>
-                Last 30 days
-              </Text>
+            <VStack alignment="leading" spacing={1}>
               <Text
                 modifiers={[
-                  font({ size: 27, weight: 'semibold' }),
+                  font({ size: 24, weight: 'semibold' }),
                   foregroundStyle(primary),
                   lineLimit(1),
-                  minimumScaleFactor(0.72),
+                  minimumScaleFactor(0.7),
                   monospacedDigit(),
                 ]}>
-                {props.expenseLabel || '$0.00'}
+                {props.totalCompactLabel || '$0'}
               </Text>
               <Text
                 modifiers={[
                   font({ size: 10, weight: 'medium' }),
-                  foregroundStyle(trendColor),
+                  foregroundStyle(paceColor),
                   lineLimit(1),
-                  minimumScaleFactor(0.76),
+                  minimumScaleFactor(0.75),
                 ]}>
-                {props.trendLabel || 'No change vs prior 30D'}
+                {props.paceLabel}
               </Text>
             </VStack>
-
-            <Spacer />
-
-            <Heatmap />
+            <Burnup />
+          </VStack>
+        ) : (
+          <HStack alignment="bottom" spacing={16} modifiers={[frame({ maxWidth: Infinity })]}>
+            <VStack alignment="leading" spacing={3} modifiers={[frame({ width: 118, alignment: 'leading' })]}>
+              <Text
+                modifiers={[
+                  font({ size: 26, weight: 'semibold' }),
+                  foregroundStyle(primary),
+                  lineLimit(1),
+                  minimumScaleFactor(0.6),
+                  monospacedDigit(),
+                ]}>
+                {props.totalLabel || '$0'}
+              </Text>
+              <Text
+                modifiers={[
+                  font({ size: 11, weight: 'medium' }),
+                  foregroundStyle(paceColor),
+                  lineLimit(1),
+                  minimumScaleFactor(0.7),
+                ]}>
+                {props.paceLabel}
+              </Text>
+              <Text
+                modifiers={[
+                  font({ size: 10, weight: 'medium' }),
+                  foregroundStyle(tertiary),
+                  lineLimit(1),
+                  minimumScaleFactor(0.7),
+                ]}>
+                {props.lastMonthLabel}
+              </Text>
+            </VStack>
+            <Burnup />
           </HStack>
         )}
       </VStack>

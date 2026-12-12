@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { lexer, type Token, type Tokens } from 'marked';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, type StyleProp, StyleSheet, Text, TextInput, type TextStyle, View } from 'react-native';
 
 import { HtmlChart, HtmlChartPlaceholder } from '@/components/assistant/html-chart';
 import { AppColors } from '@/constants/theme';
@@ -23,23 +23,15 @@ function renderBlock(token: Token, key: number): ReactNode {
     case 'def':
       return null;
     case 'paragraph':
-      return (
-        <Text key={key} selectable style={styles.text}>
-          {inline(token.tokens)}
-        </Text>
-      );
+      return <Prose key={key} style={styles.text} tokens={token.tokens} />;
     case 'text':
-      return (
-        <Text key={key} selectable style={styles.text}>
-          {token.tokens ? inline(token.tokens) : decode(token.text)}
-        </Text>
+      return token.tokens ? (
+        <Prose key={key} style={styles.text} tokens={token.tokens} />
+      ) : (
+        <Prose key={key} style={styles.text} text={decode(token.text)} />
       );
     case 'heading':
-      return (
-        <Text accessibilityRole="header" key={key} selectable style={[styles.text, token.depth <= 2 ? styles.h1 : styles.h3]}>
-          {inline(token.tokens)}
-        </Text>
-      );
+      return <Prose heading key={key} style={[styles.text, token.depth <= 2 ? styles.h1 : styles.h3]} tokens={token.tokens} />;
     case 'hr':
       return <View key={key} style={styles.rule} />;
     case 'blockquote':
@@ -71,6 +63,39 @@ function renderBlock(token: Token, key: number): ReactNode {
         </Text>
       ) : null;
   }
+}
+
+/**
+ * Text to read and select like any iOS text: holding a word selects it,
+ * with handles to drag over the rest. React Native's `selectable` Text can
+ * only copy a whole block, so this is a read-only TextInput (a UITextView)
+ * holding the text as styled spans. A block with a link stays Text, so the
+ * link can be tapped.
+ */
+export function Prose({ tokens, text, style, heading = false }: { tokens?: Token[]; text?: string; style: StyleProp<TextStyle>; heading?: boolean }) {
+  const content = tokens ? inline(tokens) : text;
+  if (tokens && hasLink(tokens)) {
+    return (
+      <Text accessibilityRole={heading ? 'header' : undefined} selectable style={style}>
+        {content}
+      </Text>
+    );
+  }
+  return (
+    <TextInput
+      accessibilityRole={heading ? 'header' : undefined}
+      editable={false}
+      multiline
+      scrollEnabled={false}
+      selectionColor={AppColors.warning}
+      style={[style, styles.prose]}>
+      {content}
+    </TextInput>
+  );
+}
+
+function hasLink(tokens: Token[]): boolean {
+  return tokens.some((token) => token.type === 'link' || ('tokens' in token && token.tokens ? hasLink(token.tokens) : false));
 }
 
 /** A fence is closed when its last line is the closing ``` (an unclosed one is still streaming in). */
@@ -161,9 +186,9 @@ function inline(tokens: Token[] | undefined): ReactNode[] {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' };
 
-/** Entities back to characters; account names may break after a colon (expenses:food:groceries). */
+/** Entities back to characters (nothing invisible is added: what is copied must paste as written). */
 function decode(text: string) {
-  return text.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name: string) => ENTITIES[name]).replace(/:(?=[a-z])/gi, ':\u200b');
+  return text.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name: string) => ENTITIES[name]);
 }
 
 /** A cell's text without markdown, for measuring what it holds. */
@@ -306,6 +331,7 @@ const styles = StyleSheet.create({
   link: { textDecorationColor: AppColors.textTertiary, textDecorationLine: 'underline' },
   code: { backgroundColor: AppColors.surfaceElevated, borderRadius: 4, fontFamily: 'Menlo', fontSize: 14 },
   rule: { backgroundColor: AppColors.border, height: StyleSheet.hairlineWidth, marginVertical: 4 },
+  prose: { paddingBottom: 0, paddingTop: 0 },
   quote: { borderLeftColor: AppColors.border, borderLeftWidth: 3, gap: 8, paddingLeft: 12 },
   codeBlock: { backgroundColor: AppColors.surface, borderColor: AppColors.border, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
   codeBlockText: { color: AppColors.text, fontFamily: 'Menlo', fontSize: 13, lineHeight: 19, padding: 12 },

@@ -35,7 +35,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BorderBeam } from '@/components/assistant/border-beam';
-import { Markdown } from '@/components/assistant/markdown';
+import { Markdown, Prose } from '@/components/assistant/markdown';
 import { PhotoViewer } from '@/components/assistant/photo-viewer';
 import { AppColors } from '@/constants/theme';
 import { attachmentSource, dabloonsApi } from '@/lib/api';
@@ -61,8 +61,8 @@ const UNDO_MS = 5000;
  * composer's border carries a moving rainbow and a single quiet line says
  * what it is doing; answers stream in as markdown. Pulling up past the end
  * of the chat and releasing clears it, with a few seconds to undo. The +
- * in the composer attaches a photo (camera or library) or a file. Text is
- * selectable; the button under an answer shares all of it (the share sheet
+ * in the composer attaches a photo (camera or library) or a file. Text
+ * selects like any iOS text (handles and all); the button under an answer shares all of it (the share sheet
  * has Copy); a soft tick says an answer is done; an empty chat offers three
  * questions drawn from the ledger.
  */
@@ -416,9 +416,7 @@ function Message({ message, live = false }: { message: ChatMessage; live?: boole
         {message.attachments?.length ? <SentAttachments attachments={message.attachments} /> : null}
         {message.content ? (
           <View style={styles.userBubble}>
-            <Text selectable style={styles.userText}>
-              {message.content}
-            </Text>
+            <Prose style={styles.userText} text={message.content} />
           </View>
         ) : null}
       </View>

@@ -24,19 +24,19 @@ function renderBlock(token: Token, key: number): ReactNode {
       return null;
     case 'paragraph':
       return (
-        <Text key={key} style={styles.text}>
+        <Text key={key} selectable style={styles.text}>
           {inline(token.tokens)}
         </Text>
       );
     case 'text':
       return (
-        <Text key={key} style={styles.text}>
+        <Text key={key} selectable style={styles.text}>
           {token.tokens ? inline(token.tokens) : decode(token.text)}
         </Text>
       );
     case 'heading':
       return (
-        <Text accessibilityRole="header" key={key} style={[styles.text, token.depth <= 2 ? styles.h1 : styles.h3]}>
+        <Text accessibilityRole="header" key={key} selectable style={[styles.text, token.depth <= 2 ? styles.h1 : styles.h3]}>
           {inline(token.tokens)}
         </Text>
       );
@@ -58,13 +58,15 @@ function renderBlock(token: Token, key: number): ReactNode {
       }
       return (
         <ScrollView horizontal key={key} showsHorizontalScrollIndicator={false} style={styles.codeBlock}>
-          <Text style={styles.codeBlockText}>{token.text}</Text>
+          <Text selectable style={styles.codeBlockText}>
+            {token.text}
+          </Text>
         </ScrollView>
       );
     default:
       // Raw HTML outside a fence, or anything new: its text.
       return 'text' in token && token.text ? (
-        <Text key={key} style={styles.text}>
+        <Text key={key} selectable style={styles.text}>
           {token.text}
         </Text>
       ) : null;
@@ -206,6 +208,7 @@ function Table({ token }: { token: Tokens.Table }) {
 
   const cell = (cellToken: Tokens.TableCell | undefined, c: number, header: boolean, last: boolean) => (
     <Text
+      selectable
       style={[
         styles.cell,
         header && styles.headerCell,

@@ -58,8 +58,7 @@ export function HtmlChart({ html }: { html: string }) {
 
   return (
     <View>
-      {/* Claims the touch, so holding the chart scrubs it rather than opening the message's share sheet. */}
-      <View onStartShouldSetResponder={() => true} style={[styles.frame, { height }]}>
+      <View style={[styles.frame, { height }]}>
         <ChartPage chartHeight={INLINE_HEIGHT} html={html} onMessage={onMessage} />
         <Pressable
           accessibilityLabel="Open the chart full screen"

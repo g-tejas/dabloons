@@ -61,9 +61,10 @@ const UNDO_MS = 5000;
  * composer's border carries a moving rainbow and a single quiet line says
  * what it is doing; answers stream in as markdown. Pulling up past the end
  * of the chat and releasing clears it, with a few seconds to undo. The +
- * in the composer attaches a photo (camera or library) or a file. Holding a
- * message shares it (the share sheet has Copy); a soft tick says an answer
- * is done; an empty chat offers three questions drawn from the ledger.
+ * in the composer attaches a photo (camera or library) or a file. Text is
+ * selectable; the button under an answer shares all of it (the share sheet
+ * has Copy); a soft tick says an answer is done; an empty chat offers three
+ * questions drawn from the ledger.
  */
 export function AssistantChatScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -407,26 +408,36 @@ export function AssistantChatScreen() {
   );
 }
 
-/** A message; holding it shares its text (`live`: the answer still being written, which cannot be shared yet). */
+/** A message; under a finished answer, a button shares all of it (`live`: the answer still being written). */
 function Message({ message, live = false }: { message: ChatMessage; live?: boolean }) {
-  const onLongPress = live || !message.content ? undefined : () => shareMessage(message.content);
   if (message.role === 'user') {
     return (
       <View style={styles.userRow}>
         {message.attachments?.length ? <SentAttachments attachments={message.attachments} /> : null}
         {message.content ? (
-          <Pressable accessibilityHint="Touch and hold to copy or share" delayLongPress={350} onLongPress={onLongPress} style={styles.userBubble}>
-            <Text style={styles.userText}>{message.content}</Text>
-          </Pressable>
+          <View style={styles.userBubble}>
+            <Text selectable style={styles.userText}>
+              {message.content}
+            </Text>
+          </View>
         ) : null}
       </View>
     );
   }
   return (
-    // Not one accessibility element: VoiceOver reads the answer's parts (and links) one by one.
-    <Pressable accessible={false} delayLongPress={350} onLongPress={onLongPress}>
+    <View style={styles.answer}>
       <Markdown text={message.content} />
-    </Pressable>
+      {live || !message.content ? null : (
+        <Pressable
+          accessibilityLabel="Copy or share this answer"
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={() => shareMessage(message.content)}
+          style={({ pressed }) => [styles.share, pressed && styles.pressed]}>
+          <Ionicons color={AppColors.textTertiary} name="share-outline" size={16} />
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -437,7 +448,7 @@ function shareMessage(content: string) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if (!text) return;
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  void Haptics.selectionAsync();
   void Share.share({ message: text });
 }
 
@@ -650,6 +661,8 @@ const styles = StyleSheet.create({
   },
   suggestionText: { color: AppColors.textSecondary, fontSize: 15, textAlign: 'center' },
   userRow: { alignItems: 'flex-end', gap: 6 },
+  answer: { gap: 10 },
+  share: { alignSelf: 'flex-start', paddingVertical: 2 },
   sentAttachments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', maxWidth: '84%' },
   sentImage: { backgroundColor: AppColors.surfaceElevated, borderRadius: 16, height: 132, width: 132 },
   drafts: { gap: 8, paddingBottom: 6, paddingHorizontal: 4, paddingTop: 4 },

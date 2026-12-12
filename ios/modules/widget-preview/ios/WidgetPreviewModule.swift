@@ -11,6 +11,19 @@ public class WidgetPreviewModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WidgetPreview")
 
+    /**
+     * In the simulator only: a launch argument (`simctl launch … -DabloonsOpen
+     * /widgets`), so a script can pair the app and open a screen without
+     * tapping through iOS's "Open in dabloons?" prompt. nil on a device.
+     */
+    Function("simulatorArgument") { (key: String) -> String? in
+      #if targetEnvironment(simulator)
+      return UserDefaults.standard.string(forKey: key)
+      #else
+      return nil
+      #endif
+    }
+
     View(WidgetPreviewView.self) {
       Prop("name") { (view: WidgetPreviewView, name: String) in view.name = name }
       Prop("family") { (view: WidgetPreviewView, family: String) in view.family = family }

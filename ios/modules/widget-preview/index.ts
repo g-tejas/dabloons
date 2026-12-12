@@ -1,4 +1,4 @@
-import { requireNativeView } from 'expo';
+import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 
@@ -13,3 +13,14 @@ export type WidgetPreviewProps = ViewProps & {
 
 /** A home screen widget rendered in the app (iOS only; see WidgetPreviewModule.swift). */
 export const WidgetPreview: ComponentType<WidgetPreviewProps> = requireNativeView('WidgetPreview');
+
+const native = requireOptionalNativeModule<{ simulatorArgument(key: string): string | null }>('WidgetPreview');
+
+/**
+ * A launch argument, in the simulator only (null on a device):
+ * `-DabloonsLink <pairing link>` pairs as that link would, and
+ * `-DabloonsOpen <path>` opens that screen. For scripts driving the simulator.
+ */
+export function simulatorArgument(key: 'DabloonsLink' | 'DabloonsOpen'): string | null {
+  return native?.simulatorArgument(key) ?? null;
+}

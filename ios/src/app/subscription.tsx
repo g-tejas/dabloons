@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EyeButton } from '@/components/eye-button';
 import { confirmCancelled, Monogram } from '@/components/subscription-parts';
 import { AppColors } from '@/constants/theme';
 import { today } from '@/lib/format';
 import { homeCurrency } from '@/lib/settings';
 import { loadSubscriptionCharges, type Subscription, type SubscriptionCharge } from '@/lib/ledger-db';
+import { useMoney } from '@/lib/privacy';
 import {
   cadence,
   cadenceLabel,
@@ -60,6 +62,7 @@ export default function SubscriptionScreen() {
             style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
             <Ionicons color={AppColors.text} name="chevron-back" size={20} />
           </Pressable>
+          <EyeButton round />
         </View>
         {!subscription ? (
           <View style={styles.gone}>
@@ -75,6 +78,7 @@ export default function SubscriptionScreen() {
 
 function Details({ subscription, color, charges }: { subscription: Subscription; color: string; charges: SubscriptionCharge[] | null }) {
   const now = today();
+  const { hidden } = useMoney();
   const estimate = isEstimate(subscription);
   const yearly = cadence(subscription) === 'yearly';
   const unit = yearly ? '/yr' : cadence(subscription) === 'weekly' ? '/wk' : '/mo';
@@ -94,11 +98,11 @@ function Details({ subscription, color, charges }: { subscription: Subscription;
       <View style={styles.price}>
         <View style={styles.priceRow}>
           <Text adjustsFontSizeToFit numberOfLines={1} style={styles.priceValue}>
-            {money(chargeValue(subscription), estimate)}
+            {money(chargeValue(subscription), estimate, hidden)}
           </Text>
           <Text style={styles.priceUnit}>{unit}</Text>
         </View>
-        {estimate && subscription.amountText ? (
+        {estimate && subscription.amountText && !hidden ? (
           <Text style={styles.priceSub}>
             Billed as {subscription.amountText}; shown at what the last charge cost in {homeCurrency()}
           </Text>
@@ -116,8 +120,8 @@ function Details({ subscription, color, charges }: { subscription: Subscription;
       ) : null}
 
       <View style={styles.stats}>
-        <Stat label="Per month" value={money(subscription.monthlyValue, estimate)} />
-        <Stat label="Paid so far" value={money(subscription.totalValue)} />
+        <Stat label="Per month" value={money(subscription.monthlyValue, estimate, hidden)} />
+        <Stat label="Paid so far" value={money(subscription.totalValue, false, hidden)} />
         <Stat label="Since" value={subscription.firstCharge ? monthLabel(subscription.firstCharge) : '—'} />
       </View>
 
@@ -133,7 +137,7 @@ function Details({ subscription, color, charges }: { subscription: Subscription;
             {charges.length > 1 ? <History charges={charges} color={color} /> : null}
             {charges.map((charge, i) => (
               <View
-                accessibilityLabel={`${dayLabel(charge.date)}, ${money(charge.value)}`}
+                accessibilityLabel={`${dayLabel(charge.date)}, ${hidden ? 'amount hidden' : money(charge.value)}`}
                 accessible
                 key={charge.id}
                 style={[styles.row, (i > 0 || charges.length > 1) && styles.divider]}>
@@ -143,7 +147,7 @@ function Details({ subscription, color, charges }: { subscription: Subscription;
                   </Text>
                   <Text style={styles.rowSubtitle}>{dayLabel(charge.date)}</Text>
                 </View>
-                <Text style={styles.rowAmount}>{money(charge.value)}</Text>
+                <Text style={styles.rowAmount}>{money(charge.value, false, hidden)}</Text>
               </View>
             ))}
           </View>
@@ -199,7 +203,7 @@ function History({ charges, color }: { charges: SubscriptionCharge[]; color: str
 const styles = StyleSheet.create({
   screen: { backgroundColor: AppColors.background, flex: 1 },
   fill: { flex: 1 },
-  header: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 4 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
   back: {
     alignItems: 'center',
     backgroundColor: AppColors.surfaceElevated,

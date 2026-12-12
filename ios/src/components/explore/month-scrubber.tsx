@@ -8,7 +8,7 @@ import { AppColors } from '@/constants/theme';
 import type { Period } from '@/lib/spend-tree';
 
 import { haptics } from './haptics';
-import { roundMoney } from './node-name';
+import { useAmounts } from './node-name';
 
 const BAR_HEIGHT = 38;
 
@@ -35,6 +35,7 @@ export function MonthScrubber({
   bottom: number;
 }) {
   const [width, setWidth] = useState(0);
+  const amounts = useAmounts();
   const live = useRef(selected);
   const max = Math.max(1, ...totals);
   const pick = (x: number) => {
@@ -76,7 +77,7 @@ export function MonthScrubber({
       <GestureDetector gesture={pan}>
         <View
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          accessibilityLabel={`Month: ${periods[selected]?.label}, ${roundMoney(totals[selected] ?? 0)}`}
+          accessibilityLabel={`Month: ${periods[selected]?.label}, ${amounts.spoken(totals[selected] ?? 0)}`}
           accessibilityRole="adjustable"
           accessible
           onAccessibilityAction={(event) => {
@@ -91,7 +92,7 @@ export function MonthScrubber({
             return (
               <View key={period.key} style={styles.column}>
                 <View style={styles.barSlot}>
-                  {on ? <Text numberOfLines={1} style={styles.amount}>{roundMoney(totals[i])}</Text> : null}
+                  {on ? <Text numberOfLines={1} style={styles.amount}>{amounts.round(totals[i])}</Text> : null}
                   <View
                     style={[
                       styles.bar,

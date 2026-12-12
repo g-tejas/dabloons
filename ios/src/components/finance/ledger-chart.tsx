@@ -24,6 +24,7 @@ import {
 
 import { AppColors } from '@/constants/theme';
 import { formatDate, formatMoney } from '@/lib/format';
+import { percentChange, useMoney } from '@/lib/privacy';
 import type { LedgerPoint } from '@/lib/ledger';
 
 const CHART_HEIGHT = 220;
@@ -99,6 +100,7 @@ export function LedgerChart({
   const latest = visiblePoints.at(-1);
   const change = first && latest ? latest.value - first.value : 0;
   const positive = change >= 0;
+  const cash = useMoney();
 
   return (
     <View>
@@ -106,7 +108,8 @@ export function LedgerChart({
         <Text style={styles.eyebrow}>{preview ? 'PREVIEW' : eyebrow}</Text>
         <RollingMoney value={selected?.value || 0} />
         <Text style={[styles.change, { color: positive ? AppColors.positive : AppColors.danger }]}>
-          {positive ? '+' : ''}{formatMoney(change)} · {selected ? formatDate(selected.date, false) : 'Today'}
+          {cash.hidden ? percentChange(change, first?.value ?? 0) || '—' : `${positive ? '+' : ''}${formatMoney(change)}`} ·{' '}
+          {selected ? formatDate(selected.date, false) : 'Today'}
         </Text>
       </View>
 
@@ -168,9 +171,10 @@ export function LedgerChart({
 }
 
 function RollingMoney({ value }: { value: number }) {
-  const formatted = formatMoney(value);
+  const cash = useMoney();
+  const formatted = cash.money(value);
   return (
-    <View accessibilityLabel={formatted} accessible style={styles.rollingValue}>
+    <View accessibilityLabel={cash.spoken(value)} accessible style={styles.rollingValue}>
       {[...formatted].map((character, index) =>
         /\d/.test(character) ? (
           <RollingDigit digit={Number(character)} key={`digit-${index}`} />

@@ -8,11 +8,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountName } from '@/components/account-name';
 import { tabBarController } from '@/components/compact-tab-controller';
+import { EyeButton } from '@/components/eye-button';
 import { SpendingBars } from '@/components/home/spending-bars';
 import { HomeTiles } from '@/components/explore/home-tiles';
 import { AppColors } from '@/constants/theme';
 import { formatMoney, today } from '@/lib/format';
 import type { Subscription } from '@/lib/ledger-db';
+import { percentChange, useMoney } from '@/lib/privacy';
 import { chargeValue, dueLabel, isEstimate, money, seriesColor } from '@/lib/subscriptions';
 import type { ServerAlert } from '@/lib/protocol';
 import type { LedgerPoint } from '@/lib/ledger';
@@ -29,12 +31,13 @@ export default function HomeScreen() {
   const { home, totals, balanceSeries, refreshing, online, error, alerts, subscriptions, refresh } = useDabloons();
   const [selected, setSelected] = useState<number | null>(null);
   const [exploring, setExploring] = useState(false);
+  const cash = useMoney();
 
   const netWorth = useMemo(() => {
     const series = balanceSeries['net-worth'];
     const recent = series.slice(-90);
     const monthAgo = series.at(-31)?.value ?? series[0]?.value ?? totals.netWorth;
-    return { points: recent, change: totals.netWorth - monthAgo };
+    return { points: recent, change: totals.netWorth - monthAgo, base: monthAgo };
   }, [balanceSeries, totals.netWorth]);
 
   return (
@@ -55,6 +58,7 @@ export default function HomeScreen() {
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
+            <EyeButton style={styles.eye} />
             <Pressable
               accessibilityLabel="Settings"
               accessibilityRole="button"
@@ -93,15 +97,15 @@ export default function HomeScreen() {
               <View style={styles.pair}>
                 <Pressable
                   accessibilityHint="Opens Accounts"
-                  accessibilityLabel={`Net worth ${formatMoney(totals.netWorth)}`}
+                  accessibilityLabel={`Net worth ${cash.spoken(totals.netWorth)}`}
                   accessibilityRole="button"
                   onPress={() => router.navigate('/(tabs)/(accounts)')}
                   style={({ pressed }) => [styles.card, styles.half, pressed && styles.pressed]}>
                   <Text style={styles.cardLabel}>Net worth</Text>
                   <Text adjustsFontSizeToFit numberOfLines={1} style={styles.cardValue}>
-                    {formatMoney(totals.netWorth, homeCurrency(), 0)}
+                    {cash.money(totals.netWorth, homeCurrency(), 0)}
                   </Text>
-                  <Change good={netWorth.change >= 0} text={`${signed(netWorth.change)} · 30d`} />
+                  <Change good={netWorth.change >= 0} text={`${cash.hidden ? percentChange(netWorth.change, netWorth.base) : signed(netWorth.change)} · 30d`} />
                   <Sparkline points={netWorth.points} />
                 </Pressable>
                 <SavingsCard income={home.income} spent={home.spent} />
@@ -114,7 +118,7 @@ export default function HomeScreen() {
                   {home.biggest.length ? (
                     home.biggest.map((row, index) => (
                       <View
-                        accessibilityLabel={`${row.title}, ${formatMoney(row.amount)}`}
+                        accessibilityLabel={`${row.title}, ${cash.spoken(row.amount)}`}
                         accessible
                         key={`${row.date}-${row.title}-${index}`}
                         style={[styles.listRow, index > 0 && styles.listDivider]}>
@@ -127,7 +131,7 @@ export default function HomeScreen() {
                             <AccountName account={row.account} color={AppColors.textSecondary} />
                           </Text>
                         </View>
-                        <Text style={styles.listAmount}>{formatMoney(row.amount)}</Text>
+                        <Text style={styles.listAmount}>{cash.money(row.amount)}</Text>
                       </View>
                     ))
                   ) : (
@@ -152,6 +156,7 @@ function SpendingHero({
   selected: number | null;
   onSelect: (index: number | null) => void;
 }) {
+  const cash = useMoney();
   const day = selected === null ? null : home.days[selected];
   const change = home.total - home.previousTotal;
   const share = home.previousTotal > 0 ? change / home.previousTotal : null;
@@ -159,7 +164,7 @@ function SpendingHero({
     <View style={styles.hero}>
       <Text style={styles.eyebrow}>{day ? longDate(day.date).toUpperCase() : 'SPENT · LAST 30 DAYS'}</Text>
       <Text adjustsFontSizeToFit numberOfLines={1} style={styles.heroValue}>
-        {formatMoney(day ? day.amount : home.total)}
+        {cash.money(day ? day.amount : home.total)}
       </Text>
       {day ? (
         <Text style={styles.heroSub}>
@@ -169,7 +174,11 @@ function SpendingHero({
         <View style={styles.heroChange}>
           <Change
             good={change <= 0}
-            text={`${signed(change)}${share === null ? '' : ` (${Math.abs(Math.round(share * 100))}%)`}`}
+            text={
+              cash.hidden
+                ? percentChange(change, home.previousTotal) || '—'
+                : `${signed(change)}${share === null ? '' : ` (${Math.abs(Math.round(share * 100))}%)`}`
+            }
           />
           <Text style={styles.heroSub}> vs previous 30 days</Text>
         </View>
@@ -183,7 +192,9 @@ function SpendingHero({
             <View key={i} style={styles.legendDashPart} />
           ))}
         </View>
-        <Text style={styles.legendText}>Daily average, previous 30 days ({formatMoney(home.previousTotal / 30, homeCurrency(), 0)})</Text>
+        <Text style={styles.legendText}>
+          Daily average, previous 30 days{cash.hidden ? '' : ` (${formatMoney(home.previousTotal / 30, homeCurrency(), 0)})`}
+        </Text>
       </View>
     </View>
   );
@@ -218,6 +229,7 @@ function SavingsCard({ income, spent }: { income: number; spent: number }) {
 
 /** What the active subscriptions cost a month, and the next one to charge; opens Subscriptions. */
 function SubscriptionsCard({ subscriptions }: { subscriptions: Subscription[] }) {
+  const cash = useMoney();
   const now = today();
   const monthly = subscriptions.reduce((sum, s) => sum + (s.monthlyValue ?? 0), 0);
   const missed = subscriptions.filter((s) => s.status === 'missed').length;
@@ -227,12 +239,12 @@ function SubscriptionsCard({ subscriptions }: { subscriptions: Subscription[] })
   const caption = missed
     ? `${missed === 1 ? '1 charge' : `${missed} charges`} missed`
     : next
-      ? `Next · ${next.name} ${money(chargeValue(next), isEstimate(next))} ${dueLabel(next.nextDue!, now).toLowerCase()}`
+      ? `Next · ${next.name}${cash.hidden ? '' : ` ${money(chargeValue(next), isEstimate(next))}`} ${dueLabel(next.nextDue!, now).toLowerCase()}`
       : `${subscriptions.length} active`;
   return (
     <Pressable
       accessibilityHint="Opens Subscriptions"
-      accessibilityLabel={`Subscriptions, ${formatMoney(monthly)} a month. ${caption}`}
+      accessibilityLabel={`Subscriptions, ${cash.spoken(monthly)} a month. ${caption}`}
       accessibilityRole="button"
       onPress={() => router.push('/subscriptions')}
       style={({ pressed }) => [styles.card, styles.subscriptions, pressed && styles.pressed]}>
@@ -241,7 +253,7 @@ function SubscriptionsCard({ subscriptions }: { subscriptions: Subscription[] })
         <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={15} />
       </View>
       <View style={styles.subscriptionsValueRow}>
-        <Text style={styles.cardValue}>{formatMoney(monthly)}</Text>
+        <Text style={styles.cardValue}>{cash.money(monthly)}</Text>
         <Text style={styles.subscriptionsUnit}>/mo</Text>
       </View>
       <View style={styles.subscriptionsShare}>
@@ -382,6 +394,7 @@ const styles = StyleSheet.create({
   // Zero height so the hero keeps its place; the gear sits beside its eyebrow.
   topBar: { height: 0, marginBottom: -28, zIndex: 1 },
   gear: { position: 'absolute', right: 0, top: 4 },
+  eye: { position: 'absolute', right: 40, top: 4 },
 
   hero: { paddingTop: 8 },
   eyebrow: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1 },

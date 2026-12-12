@@ -105,6 +105,18 @@
           "cameraPermission": "dabloons uses the camera to scan your server's pairing QR code and to photograph receipts for the AI chat.",
           "microphonePermission": false
         }
+      ],
+      "./plugins/with-share-extension-name",
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsImageWithMaxCount": 10,
+            "NSExtensionActivationSupportsFileWithMaxCount": 10
+          },
+          "iosShareExtensionName": "DabloonsShare",
+          "disableAndroid": true
+        }
       ]
     ],
     "experiments": {

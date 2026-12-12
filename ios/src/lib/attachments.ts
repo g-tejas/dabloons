@@ -9,6 +9,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import type { ShareIntentFile } from 'expo-share-intent';
 
 export type DraftAttachment = {
   key: string;
@@ -76,7 +77,40 @@ export async function chooseFiles(): Promise<DraftAttachment[]> {
   );
 }
 
-async function fromPhoto(asset: ImagePicker.ImagePickerAsset): Promise<DraftAttachment> {
+/**
+ * Files shared to dabloons from another app (the share sheet's extension
+ * hands them over in the app group): photos are shrunk like picked ones,
+ * anything else goes as it is.
+ */
+export async function fromShared(files: ShareIntentFile[]): Promise<DraftAttachment[]> {
+  return Promise.all(
+    files.slice(0, MAX_ATTACHMENTS).map(async (shared) => {
+      const mimeType = shared.mimeType || 'application/octet-stream';
+      const uri = shared.path.startsWith('file://') ? shared.path : `file://${shared.path}`;
+      if (/^image\//.test(mimeType)) {
+        let { width, height } = shared;
+        if (!width || !height) ({ width, height } = await ImageManipulator.manipulate(uri).renderAsync());
+        return fromPhoto({ uri, width, height, fileName: shared.fileName });
+      }
+      const file = new File(uri);
+      const size = shared.size ?? file.size;
+      if (size > MAX_ATTACHMENT_BYTES) throw new AttachmentError(`${shared.fileName} is larger than 20 MB.`);
+      return {
+        key: key(),
+        name: shared.fileName,
+        mimeType,
+        size,
+        uri,
+        data: await file.base64(),
+        image: false,
+      };
+    }),
+  );
+}
+
+type PhotoSource = Pick<ImagePicker.ImagePickerAsset, 'uri' | 'width' | 'height'> & { fileName?: string | null };
+
+async function fromPhoto(asset: PhotoSource): Promise<DraftAttachment> {
   const context = ImageManipulator.manipulate(asset.uri);
   const longest = Math.max(asset.width, asset.height);
   if (longest > MAX_SIDE) {

@@ -8,6 +8,7 @@ import { AlertToast } from '@/components/alert-toast';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ServerSetup } from '@/components/server-setup';
+import { ShareIntake } from '@/components/share-intake';
 import { usePushNotifications } from '@/lib/notifications';
 import { serverToken, useServer } from '@/lib/server';
 import { DabloonsProvider } from '@/state/dabloons';
@@ -55,6 +56,7 @@ export default function RootLayout() {
               <Stack.Screen name="instructions" options={{ headerShown: false, presentation: 'modal' }} />
             </Stack>
             <AlertToast />
+            <ShareIntake />
           </DabloonsProvider>
         ) : (
           <ServerSetup unpairedUrl={server?.url} />

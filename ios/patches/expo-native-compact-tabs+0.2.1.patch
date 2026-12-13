@@ -1,18 +1,18 @@
 diff --git a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift
-index ef6b8d7..74c3612 100644
+index ef6b8d7..62d7369 100644
 --- a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift
 +++ b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift
 @@ -8,6 +8,8 @@ struct ExpoNativeCompactTabItem: Record {
    @Field var animationFrameUris: [String] = []
    @Field var animationFrameScales: [Double] = []
    @Field var accessibilityLabel: String?
-+  /// A dot on the icon (UIKit's badge with no text), e.g. something waiting.
++  /// A small dot on the icon, e.g. something waiting there.
 +  @Field var badge: Bool = false
  }
  
  public final class ExpoNativeCompactTabsModule: Module {
 diff --git a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
-index 8427b7f..324a12b 100644
+index 8427b7f..a2ac29f 100644
 --- a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
 +++ b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
 @@ -64,11 +64,17 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
@@ -113,7 +113,7 @@ index 8427b7f..324a12b 100644
  
      for (index, definition) in definitions.enumerated() {
        let uris = definition.animationFrameUris.isEmpty
-@@ -171,9 +215,19 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+@@ -171,9 +215,49 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
      }
  
      applySelectedIndex()
@@ -121,30 +121,57 @@ index 8427b7f..324a12b 100644
      setNeedsLayout()
    }
  
++  private var badgedIndexes = Set<Int>()
++
 +  private func applyBadges() {
-+    for (item, definition) in zip(tabBar.items ?? [], itemDefinitions) {
++    for (index, (item, definition)) in zip(tabBar.items ?? [], itemDefinitions).enumerated() {
 +      item.accessibilityLabel = definition.accessibilityLabel ?? definition.label
-+      // An empty badge is UIKit's small dot.
-+      let badge: String? = definition.badge ? "" : nil
-+      if item.badgeValue != badge { item.badgeValue = badge }
++      let had = badgedIndexes.contains(index)
++      guard had != definition.badge else { continue }
++      if definition.badge { badgedIndexes.insert(index) } else { badgedIndexes.remove(index) }
++      // An icon still loading gets its dot when it arrives; one animating, on its next frame.
++      if animatingIndex != index, animationFrames.indices.contains(index),
++        let resting = animationFrames[index].first
++      {
++        setImage(resting, forItemAt: index)
++      }
 +    }
++  }
++
++  /// The icon in one tint, with a small dot drawn at its top right when badged:
++  /// UIKit's own badge is far too big for a dot.
++  private static func icon(_ image: UIImage, tint: UIColor?, dot: Bool) -> UIImage {
++    let tinted = tint.map { image.withTintColor($0, renderingMode: .alwaysOriginal) } ?? image
++    guard dot else { return tinted }
++    let format = UIGraphicsImageRendererFormat.preferred()
++    format.scale = image.scale
++    let size = image.size
++    let red = UIColor.systemRed.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
++    return UIGraphicsImageRenderer(size: size, format: format).image { context in
++      tinted.draw(at: .zero)
++      let radius: CGFloat = 3.5
++      let center = CGPoint(x: size.width - radius - 1, y: radius + 1)
++      // A thin gap around the dot keeps it clear of the glyph.
++      context.cgContext.setBlendMode(.clear)
++      UIBezierPath(arcCenter: center, radius: radius + 1.5, startAngle: 0, endAngle: .pi * 2, clockwise: true).fill()
++      context.cgContext.setBlendMode(.normal)
++      red.setFill()
++      UIBezierPath(arcCenter: center, radius: radius, startAngle: 0, endAngle: .pi * 2, clockwise: true).fill()
++    }.withRenderingMode(.alwaysOriginal)
 +  }
 +
    func setSelectedIndex(_ index: Int) {
      guard selectedIndex != index else { return }
      if isLegacyDragging {
-@@ -505,8 +559,12 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+@@ -505,8 +589,9 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
  
    private func setImage(_ image: UIImage, forItemAt index: Int) {
      guard let items = tabBar.items, items.indices.contains(index) else { return }
 -    items[index].image = image
 -    items[index].selectedImage = image
-+    items[index].image = inactiveTabTintColor.map {
-+      image.withTintColor($0, renderingMode: .alwaysOriginal)
-+    } ?? image
-+    items[index].selectedImage = tabTintColor.map {
-+      image.withTintColor($0, renderingMode: .alwaysOriginal)
-+    } ?? image
++    let dot = badgedIndexes.contains(index)
++    items[index].image = Self.icon(image, tint: inactiveTabTintColor, dot: dot)
++    items[index].selectedImage = Self.icon(image, tint: tabTintColor, dot: dot)
    }
  
    private func scrollSelectedTabToTop(animated: Bool) {

@@ -13,7 +13,6 @@ import { ComingUp } from '@/components/home/coming-up';
 import { MonthHero } from '@/components/home/month-hero';
 import { ReviewStack } from '@/components/home/review-stack';
 import { Section } from '@/components/home/ui';
-import { WealthCard } from '@/components/home/wealth-card';
 import { AppColors } from '@/constants/theme';
 import { today } from '@/lib/format';
 import type { ServerAlert } from '@/lib/protocol';
@@ -27,13 +26,13 @@ const PAD = 20;
 /**
  * Home, in the order the questions come: how this month is going (against a
  * usual month), what waits for review, where the money went (Explore's tiles
- * for this month), what charges next, the month's biggest expenses, and net worth
- * with the savings rate. Every number comes from the local ledger
+ * for this month), what charges next, and the month's biggest expenses. Net worth
+ * and the rest live in Accounts. Every number comes from the local ledger
  * (`loadHomeStats` and the shared state).
  */
 export default function HomeScreen() {
   const { scrollRef, onScroll } = tabBarController.useCollapsingScroll('home');
-  const { home, totals, balanceSeries, staged, reconciled, refreshing, online, error, alerts, subscriptions, refresh } = useDabloons();
+  const { home, staged, reconciled, refreshing, online, error, alerts, subscriptions, refresh } = useDabloons();
   const [scrubbing, setScrubbing] = useState(false);
   const [exploring, setExploring] = useState(false);
   const { width } = useWindowDimensions();
@@ -127,11 +126,6 @@ export default function HomeScreen() {
                 <Biggest month={period.key} transactions={transactions} />
               </Animated.View>
 
-              <Animated.View entering={FadeInDown.duration(450).delay(280)}>
-                <Section action={{ hint: 'Opens Accounts', label: 'Accounts', onPress: () => router.navigate('/(tabs)/(accounts)') }} title="Net worth">
-                  <WealthCard income={home.income} netWorth={totals.netWorth} series={balanceSeries['net-worth']} spent={home.spent} />
-                </Section>
-              </Animated.View>
             </>
           )}
         </Animated.ScrollView>

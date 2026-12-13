@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EyeButton } from '@/components/eye-button';
 import { confirmCancelled, Monogram } from '@/components/subscription-parts';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { today } from '@/lib/format';
 import { homeCurrency } from '@/lib/settings';
 import { loadSubscriptionCharges, type Subscription, type SubscriptionCharge } from '@/lib/ledger-db';
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
 
   price: { alignItems: 'center', gap: 4 },
   priceRow: { alignItems: 'baseline', flexDirection: 'row', gap: 4 },
-  priceValue: { color: AppColors.text, fontSize: 44, fontVariant: ['tabular-nums'], fontWeight: '700', letterSpacing: -1.4 },
+  priceValue: { color: AppColors.text, fontSize: 44, fontVariant: Numerals, fontWeight: '700', letterSpacing: -1.4 },
   priceUnit: { color: AppColors.textTertiary, fontSize: 18, fontWeight: '600' },
   priceSub: { color: AppColors.textTertiary, fontSize: 13, textAlign: 'center' },
 
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   },
   nextMissed: { backgroundColor: AppColors.warningSoft, borderColor: 'transparent' },
   nextLabel: { color: AppColors.textSecondary, flex: 1, fontSize: 14, fontWeight: '600' },
-  nextValue: { color: AppColors.text, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  nextValue: { color: AppColors.text, fontSize: 14, fontVariant: Numerals, fontWeight: '600' },
 
   stats: { flexDirection: 'row', gap: 10 },
   stat: {
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   statLabel: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '600' },
-  statValue: { color: AppColors.text, fontSize: 17, fontVariant: ['tabular-nums'], fontWeight: '700', letterSpacing: -0.3 },
+  statValue: { color: AppColors.text, fontSize: 17, fontVariant: Numerals, fontWeight: '700', letterSpacing: -0.3 },
 
   section: { gap: 12 },
   sectionHeader: { alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 },
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   rowCopy: { flex: 1, gap: 3, minWidth: 0 },
   rowTitle: { color: AppColors.text, fontSize: 15, fontWeight: '600' },
   rowSubtitle: { color: AppColors.textTertiary, fontSize: 13 },
-  rowAmount: { color: AppColors.text, fontSize: 15, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  rowAmount: { color: AppColors.text, fontSize: 15, fontVariant: Numerals, fontWeight: '600' },
 
   cancel: { alignItems: 'center', backgroundColor: AppColors.surfaceElevated, borderRadius: 999, paddingVertical: 14 },
   cancelText: { color: AppColors.text, fontSize: 15, fontWeight: '600' },

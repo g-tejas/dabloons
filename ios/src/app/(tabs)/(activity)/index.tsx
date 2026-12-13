@@ -43,7 +43,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccountRoute } from '@/components/account-name';
 import { TransactionDetail } from '@/components/transaction-detail';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { formatMoney, today } from '@/lib/format';
 import type { DayStats } from '@/lib/ledger-db';
 import type { Transaction } from '@/lib/types';
@@ -1422,7 +1422,7 @@ const styles = StyleSheet.create({
     paddingRight: 14,
   },
   dayRowAccent: { alignSelf: 'stretch', width: 4 },
-  dayRowAmount: { color: AppColors.text, fontSize: 15, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  dayRowAmount: { color: AppColors.text, fontSize: 15, fontVariant: Numerals, fontWeight: '600' },
   dayRowCopy: { flex: 1, gap: 2 },
   dayRowSubtitle: { color: AppColors.textSecondary, fontSize: 12 },
   dayRowTitle: { color: AppColors.text, fontSize: 15, fontWeight: '600' },

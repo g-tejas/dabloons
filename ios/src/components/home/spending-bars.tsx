@@ -5,7 +5,7 @@ import { type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 
 const HEIGHT = 150;
 const GAP = 3;
@@ -102,5 +102,5 @@ export function SpendingBars({
 
 const styles = StyleSheet.create({
   axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  axisText: { color: AppColors.textTertiary, fontSize: 11, fontVariant: ['tabular-nums'] },
+  axisText: { color: AppColors.textTertiary, fontSize: 11, fontVariant: Numerals },
 });

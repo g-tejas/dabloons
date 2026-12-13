@@ -19,7 +19,7 @@ import { tabBarController } from '@/components/compact-tab-controller';
 import { EyeButton } from '@/components/eye-button';
 import { formatPct, InvestmentsChart } from '@/components/finance/investments-chart';
 import { LedgerChart } from '@/components/finance/ledger-chart';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { formatDate, formatMoney, today } from '@/lib/format';
 import { useMoney } from '@/lib/privacy';
 import {
@@ -544,25 +544,25 @@ const styles = StyleSheet.create({
   summaryCard: { backgroundColor: AppColors.surface, borderColor: AppColors.border, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, flex: 1, gap: 4, minHeight: 104, padding: 14 },
   summaryTitleRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   summaryLabel: { color: AppColors.textSecondary, fontSize: 12, fontWeight: '700' },
-  summaryValue: { color: AppColors.text, fontSize: 17, fontVariant: ['tabular-nums'], fontWeight: '700' },
+  summaryValue: { color: AppColors.text, fontSize: 17, fontVariant: Numerals, fontWeight: '700' },
   summaryMeta: { color: AppColors.textTertiary, fontSize: 11 },
   netWorthStrip: { alignItems: 'center', borderBottomColor: AppColors.border, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 2 },
   netWorthStripLabel: { color: AppColors.textSecondary, fontSize: 13, fontWeight: '600' },
-  netWorthStripValue: { color: AppColors.text, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '700' },
+  netWorthStripValue: { color: AppColors.text, fontSize: 14, fontVariant: Numerals, fontWeight: '700' },
   accountSection: { gap: 9 },
   sectionHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
   sectionTitle: { color: AppColors.text, fontSize: 19, fontWeight: '700', letterSpacing: -0.3 },
-  sectionTotal: { color: AppColors.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  sectionTotal: { color: AppColors.textSecondary, fontSize: 13, fontVariant: Numerals, fontWeight: '600' },
   accountCard: { backgroundColor: AppColors.surface, borderColor: AppColors.border, borderRadius: 23, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', paddingHorizontal: 15 },
   accountRow: { alignItems: 'center', flexDirection: 'row', minHeight: 62 },
   chevron: { alignItems: 'center', marginLeft: -4, marginRight: 4, width: 18 },
   accountCopy: { flex: 1, gap: 2 },
   accountName: { color: AppColors.text, fontSize: 15, fontWeight: '700' },
   accountMeta: { color: AppColors.textTertiary, fontSize: 11 },
-  accountBalance: { color: AppColors.text, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '600', marginLeft: 10 },
+  accountBalance: { color: AppColors.text, fontSize: 14, fontVariant: Numerals, fontWeight: '600', marginLeft: 10 },
   branchBalance: { fontWeight: '700' },
   amounts: { alignItems: 'flex-end', gap: 2, minWidth: 92 },
-  gain: { fontSize: 11, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  gain: { fontSize: 11, fontVariant: Numerals, fontWeight: '600' },
   spark: { height: SPARK_HEIGHT, marginLeft: 8, width: SPARK_WIDTH },
   separator: { backgroundColor: AppColors.border, height: StyleSheet.hairlineWidth, marginLeft: 18 },
   emptyCard: { alignItems: 'center', backgroundColor: AppColors.surface, borderColor: AppColors.border, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, gap: 8, paddingHorizontal: 28, paddingVertical: 30 },

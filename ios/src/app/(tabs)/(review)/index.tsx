@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountRoute } from '@/components/account-name';
 import { tabBarController } from '@/components/compact-tab-controller';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
 import type { Transaction } from '@/lib/types';
 import { useDabloons } from '@/state/dabloons';
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   content: { gap: 14, paddingBottom: 150, paddingHorizontal: 20, paddingTop: 10 },
   header: { gap: 4, marginBottom: 4 },
   title: { color: AppColors.text, fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
-  summary: { color: AppColors.textSecondary, fontSize: 15, fontVariant: ['tabular-nums'] },
+  summary: { color: AppColors.textSecondary, fontSize: 15, fontVariant: Numerals },
   loading: { alignItems: 'center', paddingVertical: 80 },
   empty: { alignItems: 'center', gap: 10, paddingHorizontal: 30, paddingVertical: 80 },
   emptyIcon: {
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   rowTitle: { color: AppColors.text, fontSize: 15, fontWeight: '700' },
   rowMemo: { color: AppColors.textSecondary, fontSize: 13 },
   rowRoute: { color: AppColors.textTertiary, fontSize: 11, marginTop: 2 },
-  rowAmount: { color: AppColors.text, fontSize: 15, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  rowAmount: { color: AppColors.text, fontSize: 15, fontVariant: Numerals, fontWeight: '600' },
   positive: { color: AppColors.positive },
   pressed: { opacity: 0.55 },
 });

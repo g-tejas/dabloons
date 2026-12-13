@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { confirmCancelled, Monogram } from '@/components/subscription-parts';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { EyeButton } from '@/components/eye-button';
 import { formatMoney, today } from '@/lib/format';
 import type { Subscription } from '@/lib/ledger-db';
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   hero: { gap: 0 },
   eyebrow: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   heroRow: { alignItems: 'baseline', flexDirection: 'row', gap: 4, marginTop: 6 },
-  heroValue: { color: AppColors.text, flexShrink: 1, fontSize: 46, fontVariant: ['tabular-nums'], fontWeight: '700', letterSpacing: -1.6 },
+  heroValue: { color: AppColors.text, flexShrink: 1, fontSize: 46, fontVariant: Numerals, fontWeight: '700', letterSpacing: -1.6 },
   heroUnit: { color: AppColors.textTertiary, fontSize: 20, fontWeight: '600' },
   heroSub: { color: AppColors.textSecondary, fontSize: 14, marginTop: 4 },
   share: { borderRadius: 4, flexDirection: 'row', gap: 2, height: 8, marginTop: 20, overflow: 'hidden' },
@@ -263,11 +263,11 @@ const styles = StyleSheet.create({
   rowTitle: { color: AppColors.text, flexShrink: 1, fontSize: 15, fontWeight: '600' },
   rowSubtitle: { color: AppColors.textTertiary, fontSize: 13 },
   soon: { color: AppColors.warning },
-  rowAmount: { color: AppColors.text, fontSize: 15, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  rowAmount: { color: AppColors.text, fontSize: 15, fontVariant: Numerals, fontWeight: '600' },
 
   dateTile: { alignItems: 'center', backgroundColor: AppColors.surfaceElevated, borderRadius: 12, height: 44, justifyContent: 'center', width: 42 },
   dateWeekday: { color: AppColors.textTertiary, fontSize: 9, fontWeight: '700', letterSpacing: 0.6 },
-  dateDay: { color: AppColors.text, fontSize: 17, fontVariant: ['tabular-nums'], fontWeight: '700', marginTop: -1 },
+  dateDay: { color: AppColors.text, fontSize: 17, fontVariant: Numerals, fontWeight: '700', marginTop: -1 },
 
   missedPill: {
     backgroundColor: AppColors.warningSoft,

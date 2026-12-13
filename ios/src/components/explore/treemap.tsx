@@ -98,6 +98,7 @@ export function Treemap({
   height,
   previous,
   compare,
+  scale = 1,
   onHover,
   onFocus,
   onInteracting,
@@ -109,6 +110,8 @@ export function Treemap({
   height: number;
   previous?: Map<string, SpendNode>;
   compare?: boolean;
+  /** What the labels' amounts are multiplied by: 1 / months for a monthly average. */
+  scale?: number;
   onHover: (node: SpendNode | null) => void;
   onFocus: (node: SpendNode) => void;
   onInteracting?: (active: boolean) => void;
@@ -260,6 +263,7 @@ export function Treemap({
             key={node.id}
             node={node}
             previous={previous?.get(node.id)?.amount}
+            scale={scale}
             width={width}
             zoom={zoom}
           />
@@ -329,6 +333,7 @@ function TileLabel({
   dimmed,
   compare,
   previous,
+  scale,
 }: {
   node: SpendNode;
   box: Box;
@@ -338,6 +343,7 @@ function TileLabel({
   dimmed: boolean;
   compare: boolean;
   previous: number | undefined;
+  scale: number;
 }) {
   const b = useBox(box);
   const amounts = useAmounts();
@@ -362,7 +368,7 @@ function TileLabel({
       <NodeName color={color} faint={color} node={node} style={styles.labelName} />
       <Animated.View style={[styles.labelDetail, detail]}>
         <Text numberOfLines={1} style={[styles.labelAmount, { color }]}>
-          {amounts.round(node.amount)} <Text style={styles.labelShare}>{percent(share(node))}</Text>
+          {amounts.round(node.amount * scale)} <Text style={styles.labelShare}>{percent(share(node))}</Text>
         </Text>
         {compare ? <Delta before={previous} now={node.amount} style={[styles.labelDelta, { color }]} /> : null}
       </Animated.View>

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptics } from '@/components/explore/haptics';
 import { MonthScrubber } from '@/components/explore/month-scrubber';
 import { Crumbs, Delta, useAmounts } from '@/components/explore/node-name';
 import { Transactions } from '@/components/explore/transactions';
@@ -17,22 +18,25 @@ import {
   categoryColors,
   indexTree,
   monthPeriods,
+  monthsIn,
+  periodBefore,
   periodTotals,
-  previousMonth,
   rowsIn,
+  spanPeriod,
   type SpendNode,
   useSpendRows,
 } from '@/lib/spend-tree';
 import { useDabloons } from '@/state/dabloons';
 
 /**
- * Explore: a month's spending as tiles you zoom into (categories → sub-accounts
- * → payees), the transactions under the picked tile below, and the months at
- * the bottom to scrub through. Opened from Home's tiles. `dabloons://explore?
- * month=&focus=&hover=&compare=1` opens it in a given state.
+ * Explore: spending in a month, or a span of them, as tiles you zoom into
+ * (categories → sub-accounts → payees), the transactions under the picked tile
+ * below, and the months at the bottom to pick from. Opened from Home's tiles.
+ * `dabloons://explore?month=YYYY-MM&to=YYYY-MM&per=1&focus=&hover=&compare=1`
+ * opens it in a given state (`to` makes it a span, `per` a monthly average).
  */
 export default function ExploreScreen() {
-  const params = useLocalSearchParams<{ month?: string; focus?: string; hover?: string; compare?: string }>();
+  const params = useLocalSearchParams<{ month?: string; to?: string; per?: string; focus?: string; hover?: string; compare?: string }>();
   const insets = useSafeAreaInsets();
   const { width: screen, height: tall } = useWindowDimensions();
   const { db } = useDabloons();
@@ -42,11 +46,17 @@ export default function ExploreScreen() {
   const periods = useMemo(() => (rows ? monthPeriods(rows, now) : []), [rows, now]);
   const totals = useMemo(() => (rows ? periodTotals(rows, periods) : []), [rows, periods]);
   const colors = useMemo(() => (rows ? categoryColors(rows) : new Map<string, string>()), [rows]);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<{ from: number; to: number } | null>(null);
   const asked = periods.findIndex((p) => p.key === params.month);
-  const index = picked ?? (asked >= 0 ? asked : periods.length - 1);
-  const period = periods[index];
-  const before = period ? previousMonth(period) : null;
+  const askedTo = periods.findIndex((p) => p.key === params.to);
+  const from = picked?.from ?? (asked >= 0 ? asked : periods.length - 1);
+  const to = picked?.to ?? Math.max(from, askedTo);
+  const period = useMemo(() => (periods[from] && periods[to] ? spanPeriod(periods[from], periods[to]) : undefined), [periods, from, to]);
+  const before = useMemo(() => (period ? periodBefore(period) : null), [period]);
+  // A span can show what it averaged a month.
+  const [perMonth, setPerMonth] = useState(params.per === '1');
+  const months = period ? monthsIn(period) : 1;
+  const scale = perMonth && to > from ? 1 / months : 1;
 
   const tree = useMemo(() => (rows && period ? buildSpendTree(rowsIn(rows, period), colors) : null), [rows, period, colors]);
   const previous = useMemo(
@@ -88,15 +98,32 @@ export default function ExploreScreen() {
           showsVerticalScrollIndicator={false}
           style={styles.fill}>
           <View style={styles.header}>
-            <Text style={styles.eyebrow}>{period.label.toUpperCase()}</Text>
+            <View style={styles.eyebrowRow}>
+              <Text numberOfLines={1} style={styles.eyebrow}>{period.label.toUpperCase()}</Text>
+              {to > from ? (
+                <Pressable
+                  accessibilityLabel="Per month"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: perMonth }}
+                  hitSlop={8}
+                  onPress={() => {
+                    haptics.select();
+                    setPerMonth(!perMonth);
+                  }}
+                  style={({ pressed }) => [styles.per, perMonth && styles.perOn, pressed && styles.pressed]}>
+                  <Text style={[styles.perText, perMonth && styles.perTextOn]}>Per month</Text>
+                </Pressable>
+              ) : null}
+            </View>
             <View style={styles.headline}>
               <Text adjustsFontSizeToFit numberOfLines={1} style={styles.total}>
-                {amounts.round(focus.amount)}
+                {amounts.round(focus.amount * scale)}
+                {scale !== 1 ? <Text style={styles.totalUnit}> /mo</Text> : null}
               </Text>
               <View style={styles.change}>
                 <Delta before={previous.get(focus.id)?.amount} now={focus.amount} style={styles.changeValue} />
                 <Text style={styles.changeCaption}>
-                  vs {amounts.hidden ? '' : `${amounts.round(previous.get(focus.id)?.amount ?? 0)} in `}
+                  vs {amounts.hidden ? '' : `${amounts.round((previous.get(focus.id)?.amount ?? 0) * scale)} in `}
                   {period.partial ? before?.label : before?.short}
                 </Text>
               </View>
@@ -116,11 +143,12 @@ export default function ExploreScreen() {
                 onHover={drill.setHover}
                 onInteracting={setInteracting}
                 previous={previous}
+                scale={scale}
                 tree={tree}
                 width={width}
               />
             ) : focus === tree ? (
-              <Text style={styles.empty}>Nothing spent in {period.label.toLowerCase()}.</Text>
+              <Text style={styles.empty}>Nothing spent in {period.label}.</Text>
             ) : null}
           </View>
           <View style={styles.list}>
@@ -134,10 +162,13 @@ export default function ExploreScreen() {
           <MonthScrubber
             bottom={insets.bottom}
             compare={compare}
+            compareLabel={before?.short ?? 'before'}
+            from={from}
+            label={period?.label ?? ''}
             onCompare={setCompare}
-            onSelect={setPicked}
+            onSelect={(first, last) => setPicked({ from: first, to: last })}
             periods={periods}
-            selected={index}
+            to={to}
             totals={totals}
           />
         </View>
@@ -163,9 +194,15 @@ const styles = StyleSheet.create({
   },
   loading: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   header: { paddingHorizontal: 20, paddingTop: 8 },
-  eyebrow: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  eyebrowRow: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', minHeight: 24 },
+  eyebrow: { color: AppColors.textTertiary, flexShrink: 1, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  per: { borderColor: AppColors.border, borderRadius: 12, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 3 },
+  perOn: { backgroundColor: AppColors.accent, borderColor: AppColors.accent },
+  perText: { color: AppColors.textSecondary, fontSize: 11, fontWeight: '700' },
+  perTextOn: { color: AppColors.accentText },
   headline: { alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between', marginTop: 2 },
   total: { color: AppColors.text, flexShrink: 1, fontSize: 38, ...Numerals, fontWeight: '700', letterSpacing: -1.2 },
+  totalUnit: { color: AppColors.textTertiary, fontSize: 17, fontWeight: '600', letterSpacing: 0 },
   change: { alignItems: 'flex-end', gap: 2, paddingBottom: 7 },
   changeValue: { fontSize: 14 },
   changeCaption: { color: AppColors.textTertiary, fontSize: 12, ...Numerals },

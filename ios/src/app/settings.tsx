@@ -124,7 +124,7 @@ export default function SettingsScreen() {
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Preferences</Text>
               <Text numberOfLines={1} style={styles.rowDetail}>
-                {[current.currency, `${grouped} grouped account${grouped === 1 ? '' : 's'}`, `${Object.keys(current.emoji).length} emojis`].join(' · ')}
+                {[current.currency, `${grouped} grouped account${grouped === 1 ? '' : 's'}`, `${Object.keys(current.names).length} names`].join(' · ')}
               </Text>
             </View>
             <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={18} />

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { AccountName } from '@/components/account-name';
+import { AccountName, splitEmoji } from '@/components/account-name';
 import { AppColors, Numerals } from '@/constants/theme';
 import { today } from '@/lib/format';
 import { postingValue } from '@/lib/ledger';
@@ -63,7 +63,9 @@ function Row({ transaction, colors, now, divider }: { transaction: Transaction; 
           .join(':')
       : undefined;
   const color = account ? (colors.get(account.toLowerCase()) ?? NEUTRAL) : NEUTRAL;
-  const emoji = account ? settings.emoji[account.toLowerCase()] : undefined;
+  // The category's emoji (the start of its display name) goes in the badge, the rest in the subtitle.
+  const named = account ? splitEmoji(settings.names[account] ?? '') : null;
+  const emoji = named?.emoji;
   const title = transaction.payee || transaction.memo || 'Untitled';
   const pending = transaction.state === 'staged';
   const amount =
@@ -103,8 +105,10 @@ function Row({ transaction, colors, now, divider }: { transaction: Transaction; 
           {pending ? <Text style={styles.pending}>● To review · </Text> : null}
           {relativeDay(transaction.date, now)}
           {' · '}
-          {account ? (
-            <AccountName account={account} color={AppColors.textTertiary} emoji={false} from={account.split(':')[0]} />
+          {named?.emoji ? (
+            named.rest
+          ) : account ? (
+            <AccountName account={account} color={AppColors.textTertiary} from={account.split(':')[0]} />
           ) : kind === 'income' ? (
             'Income'
           ) : (

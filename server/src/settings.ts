@@ -12,9 +12,9 @@
  *   groups    asset accounts (and their sub-accounts) per group:
  *             investments, retirement (both on the Investments page),
  *             receivables; other assets are cash, liabilities theirs
- *   emoji     an emoji per account, by exact name (merged over the defaults)
  *   names     a display name per account, by exact name, for the app and
- *             push notifications; an account without one shows as written
+ *             push notifications; an account without one shows as written.
+ *             An emoji for an account goes at the start of its name.
  *   model     the agent's model, an OpenRouter model ID (applies to its
  *             next request)                                           "openai/gpt-6.1-terra"
  *   connectors  the connectors that are on, by name (file name without
@@ -34,7 +34,6 @@ export type Settings = {
   currency: string;
   salary: string;
   groups: Record<GroupKey, string[]>;
-  emoji: Record<string, string>;
   names: Record<string, string>;
   model: string;
 };
@@ -43,29 +42,6 @@ export const DEFAULTS: Settings = {
   currency: "S$",
   salary: "revenues:salary",
   groups: { investments: [], retirement: [], receivables: ["assets:receivables"] },
-  emoji: {
-    "expenses:food": "🍔",
-    "expenses:groceries": "🛒",
-    "expenses:transport": "🚕",
-    "expenses:subscriptions": "🔁",
-    "expenses:shopping": "🛍️",
-    "expenses:entertainment": "🎬",
-    "expenses:medical": "🩺",
-    "expenses:grooming": "💈",
-    "expenses:telco": "📱",
-    "expenses:clothing": "👕",
-    "expenses:travel": "✈️",
-    "expenses:rent": "🏠",
-    "expenses:utilities": "💡",
-    "expenses:insurance": "🛡️",
-    "expenses:gifts": "🎁",
-    "revenues:salary": "💼",
-    "revenues:interest": "🌱",
-    "revenues:dividends": "📈",
-    "assets:cash": "💵",
-    "assets:prepaid": "⏳",
-    "assets:receivables": "🤝",
-  },
   names: {},
   model: "openai/gpt-6.1-terra",
 };
@@ -189,13 +165,12 @@ function merge(overrides: Partial<Settings>): Settings {
     currency: overrides.currency ?? DEFAULTS.currency,
     salary: overrides.salary ?? DEFAULTS.salary,
     groups: { ...DEFAULTS.groups, ...overrides.groups },
-    emoji: Object.fromEntries(Object.entries({ ...DEFAULTS.emoji, ...overrides.emoji }).filter(([, value]) => value)),
     names: Object.fromEntries(Object.entries(overrides.names ?? {}).filter(([, value]) => value)),
     model: overrides.model ?? DEFAULTS.model,
   };
 }
 
-/** Only what differs from the defaults; a default emoji turned off is kept as "". */
+/** Only what differs from the defaults. */
 function minimal(settings: Settings): Partial<Settings> {
   const out: Partial<Settings> = {};
   if (settings.currency !== DEFAULTS.currency) out.currency = settings.currency;
@@ -203,12 +178,8 @@ function minimal(settings: Settings): Partial<Settings> {
   if (settings.model !== DEFAULTS.model) out.model = settings.model;
   const groups = Object.fromEntries(GROUPS.filter((key) => !same(settings.groups[key], DEFAULTS.groups[key])).map((key) => [key, settings.groups[key]]));
   if (Object.keys(groups).length) out.groups = groups as Settings["groups"];
-  const emoji: Record<string, string> = {};
-  for (const [account, value] of Object.entries(settings.emoji)) if (DEFAULTS.emoji[account] !== value) emoji[account] = value;
-  for (const account of Object.keys(DEFAULTS.emoji)) if (!settings.emoji[account]) emoji[account] = "";
   const names = Object.entries(settings.names ?? {}).filter(([, value]) => value);
   if (names.length) out.names = Object.fromEntries(names.sort(([a], [b]) => a.localeCompare(b)));
-  if (Object.keys(emoji).length) out.emoji = Object.fromEntries(Object.entries(emoji).sort(([a], [b]) => a.localeCompare(b)));
   return out;
 }
 
@@ -219,7 +190,8 @@ const ACCOUNT = /^[^\s;:][^;]*$/;
 function validate(value: unknown): Partial<Settings> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new SettingsError("Settings must be a JSON object");
   const input = value as Record<string, unknown>;
-  const unknown = Object.keys(input).filter((key) => !["currency", "salary", "groups", "emoji", "names", "model"].includes(key));
+  const unknown = Object.keys(input).filter((key) => !["currency", "salary", "groups", "names", "model"].includes(key));
+  if ("emoji" in input) throw new SettingsError("emoji is no longer a setting: put an account's emoji at the start of its name in names");
   if (unknown.length) throw new SettingsError(`Unknown setting ${unknown.join(", ")}`);
   const out: Partial<Settings> = {};
   if (input.currency !== undefined) {
@@ -248,14 +220,6 @@ function validate(value: unknown): Partial<Settings> {
       }
       out.groups[key as GroupKey] = [...new Set(list as string[])];
     }
-  }
-  if (input.emoji !== undefined) {
-    const emoji = input.emoji as Record<string, unknown>;
-    if (!emoji || typeof emoji !== "object" || Array.isArray(emoji)) throw new SettingsError("emoji must be an object");
-    for (const [account, icon] of Object.entries(emoji)) {
-      if (!ACCOUNT.test(account) || typeof icon !== "string" || [...icon].length > 8) throw new SettingsError(`emoji.${account} must be one emoji (or "" for none)`);
-    }
-    out.emoji = emoji as Record<string, string>;
   }
   if (input.names !== undefined) {
     const names = input.names as Record<string, unknown>;

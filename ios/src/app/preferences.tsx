@@ -24,7 +24,8 @@ import { useDabloons } from '@/state/dabloons';
 /**
  * Preferences: the user's settings on the server (--cfg, lib/settings.ts).
  * The home currency, which asset accounts count as investments, retirement or
- * receivables, the salary account, and an emoji per account. Every change is
+ * receivables, the salary account, and a display name per account (an emoji
+ * starts the name). Every change is
  * saved at once; the server rebuilds the ledger with it and the app picks up
  * the new one within seconds.
  */
@@ -73,7 +74,9 @@ export default function PreferencesScreen() {
     setDoc({ ...doc, settings: next });
     setSaving(true);
     try {
-      setDoc(await dabloonsApi.saveSettings(next, doc.version));
+      // A server from before names took the emojis sends `emoji`; it is not a setting any more.
+      const { emoji: _old, ...settings } = next as Settings & { emoji?: unknown };
+      setDoc(await dabloonsApi.saveSettings(settings, doc.version));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
       setDoc(before);
@@ -149,43 +152,42 @@ export default function PreferencesScreen() {
     });
   }
 
-  function editEmoji(account: string) {
+  function editName(account: string) {
     if (!settings) return;
     Alert.prompt(
       account,
-      'One emoji, shown before the account everywhere. Leave it empty for none.',
+      'Shown in place of the account everywhere, notifications too. Start it with an emoji to give the account one (🍔 Food). Leave it empty to show the account as written.',
       [
         { style: 'cancel', text: 'Cancel' },
         {
           text: 'Save',
           onPress: (value?: string) => {
-            const icon = value?.trim() ?? '';
-            if ([...icon].length > 8) return Alert.alert('One emoji, please');
-            // "" is none: it also turns off a default emoji, which leaving it out would not.
-            void save({ ...settings, emoji: { ...settings.emoji, [account]: icon } });
+            const name = value?.trim() ?? '';
+            if (name.length > 60) return Alert.alert('A shorter name, please', 'At most 60 characters.');
+            void save({ ...settings, names: { ...settings.names, [account]: name } });
           },
         },
       ],
       'plain-text',
-      settings.emoji[account] ?? '',
+      settings.names[account] ?? '',
     );
   }
 
-  function addEmoji() {
+  function addName() {
     if (!settings) return;
     setPicker({
-      title: 'Add an emoji',
+      title: 'Name an account',
       roots: ['assets', 'liabilities', 'expenses', 'revenues', 'income', 'equity'],
       multiple: false,
       selected: [],
-      note: (account) => settings.emoji[account],
+      note: (account) => settings.names[account],
       onDone: ([account]) => {
-        if (account) setTimeout(() => editEmoji(account), 400);
+        if (account) setTimeout(() => editName(account), 400);
       },
     });
   }
 
-  const emojiAccounts = settings ? Object.keys(settings.emoji).filter((account) => settings.emoji[account]).sort() : [];
+  const namedAccounts = settings ? Object.keys(settings.names).filter((account) => settings.names[account]).sort() : [];
 
   return (
     <View style={styles.screen}>
@@ -260,29 +262,33 @@ export default function PreferencesScreen() {
           </View>
           <Text style={styles.footnote}>Salary paid into an investment account (like CPF) counts as money you put in, not as a return.</Text>
 
-          <Text style={styles.section}>EMOJIS</Text>
+          <Text style={styles.section}>NAMES</Text>
           <View style={styles.card}>
-            {emojiAccounts.map((account, index) => (
+            {namedAccounts.map((account, index) => (
               <Pressable
-                accessibilityLabel={`Emoji for ${account}`}
+                accessibilityLabel={`${settings.names[account]}, the name of ${account}`}
                 accessibilityRole="button"
                 key={account}
-                onPress={() => editEmoji(account)}
+                onPress={() => editName(account)}
                 style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}>
-                <View style={styles.emojiBubble}>
-                  <Text style={styles.emoji}>{settings.emoji[account]}</Text>
+                <View style={styles.rowText}>
+                  <Text numberOfLines={1} style={styles.rowTitle}>
+                    {settings.names[account]}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.rowDetail}>
+                    {account}
+                  </Text>
                 </View>
-                <AccountName account={account} color={AppColors.text} emoji={false} numberOfLines={1} style={styles.emojiAccount} />
               </Pressable>
             ))}
-            <Pressable accessibilityRole="button" onPress={addEmoji} style={({ pressed }) => [styles.row, emojiAccounts.length > 0 && styles.divider, pressed && styles.pressed]}>
-              <View style={[styles.emojiBubble, styles.addBubble]}>
+            <Pressable accessibilityRole="button" onPress={addName} style={({ pressed }) => [styles.row, namedAccounts.length > 0 && styles.divider, pressed && styles.pressed]}>
+              <View style={[styles.iconBubble, styles.addBubble]}>
                 <Ionicons color={AppColors.accent} name="add" size={18} />
               </View>
-              <Text style={styles.add}>Add an emoji</Text>
+              <Text style={styles.add}>Name an account</Text>
             </Pressable>
           </View>
-          <Text style={styles.footnote}>You can also ask the agent: “give expenses:pets a 🐶”.</Text>
+          <Text style={styles.footnote}>Start a name with an emoji to give the account one. You can also ask the agent: “call expenses:pets 🐶 Pets”.</Text>
         </ScrollView>
       )}
 
@@ -442,10 +448,7 @@ const styles = StyleSheet.create({
   chip: { backgroundColor: AppColors.surfaceElevated, borderColor: AppColors.border, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 5 },
   chipText: { fontSize: 13 },
   none: { color: AppColors.textTertiary, fontSize: 13, paddingLeft: 42 },
-  emojiBubble: { alignItems: 'center', backgroundColor: AppColors.surfaceElevated, borderRadius: 10, height: 34, justifyContent: 'center', width: 34 },
   addBubble: { backgroundColor: AppColors.accentSoft },
-  emoji: { fontSize: 18 },
-  emojiAccount: { flex: 1, fontSize: 15 },
   add: { color: AppColors.accent, fontSize: 15, fontWeight: '600' },
   footnote: { color: AppColors.textTertiary, fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
   sheet: { backgroundColor: AppColors.background, flex: 1 },

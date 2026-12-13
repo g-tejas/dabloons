@@ -506,13 +506,13 @@ function useSuggestions(): string[] {
   const rows = useSpendRows(db);
   return useMemo(() => {
     let change = 'Where did my money go in the last 30 days?';
-    if (home && home.previousTotal > 0) {
-      const pct = Math.round(((home.total - home.previousTotal) / home.previousTotal) * 100);
+    if (home && home.last30.previous > 0) {
+      const pct = Math.round(((home.last30.total - home.last30.previous) / home.last30.previous) * 100);
       if (pct >= 5) change = `What pushed my spending up ${pct}%?`;
       else if (pct <= -5) change = `What made my spending drop ${-pct}%?`;
     }
     let chart = 'Chart my spending by month';
-    const since = home?.days[0]?.date;
+    const since = home?.last30.since;
     if (rows && since) {
       const byCategory = new Map<string, number>();
       for (const row of rows) {

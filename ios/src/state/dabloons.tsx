@@ -53,7 +53,7 @@ type LedgerData = {
   /** Per-day totals of reconciled transactions (the timeline heatmap). */
   dayStats: DayStats;
   totals: BalanceTotals;
-  /** Home: the last 30 days of spending, net worth inputs, savings rate. */
+  /** Home: this month against a usual month, and the savings rate. */
   home: HomeStats;
   /** The active subscriptions, most expensive first. */
   subscriptions: Subscription[];

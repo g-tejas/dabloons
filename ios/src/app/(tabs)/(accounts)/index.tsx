@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
@@ -22,6 +22,7 @@ import { AppColors, Numerals } from '@/constants/theme';
 import { chartSeries, isInvestmentAccount, type AccountOption } from '@/lib/ledger';
 import { useMoney } from '@/lib/privacy';
 import { useDabloons } from '@/state/dabloons';
+import { simulatorArgument } from '../../../../modules/widget-preview';
 
 type Section = { key: string; title: string; tree: AccountNode[]; total: number; investments: boolean };
 
@@ -41,6 +42,15 @@ export default function AccountsScreen() {
   const { db, accounts, balanceSeries, verifiedDates, refreshing, online, error, refresh } = useDabloons();
   const series = useMemo(() => chartSeries(balanceSeries['net-worth']), [balanceSeries]);
   const history = useAccountHistory(db);
+
+  // `-DabloonsScroll <points>` (simulator only): start that far down, for screenshots.
+  const loaded = history !== null;
+  useEffect(() => {
+    const y = Number(simulatorArgument('DabloonsScroll'));
+    if (!loaded || !y) return;
+    const timer = setTimeout(() => scrollRef.current?.scrollTo({ animated: false, y }), 600);
+    return () => clearTimeout(timer);
+  }, [loaded, scrollRef]);
 
   const sheet = useMemo(() => accounts.filter((account) => ['assets', 'liabilities'].includes(rootAccount(account.name))), [accounts]);
   const empty = sheet.filter((account) => Math.abs(account.balance) < CENT).length;

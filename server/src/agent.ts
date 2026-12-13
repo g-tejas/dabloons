@@ -75,6 +75,17 @@ export const AGENT_SETTINGS = [
   { key: "openrouterApiKey", label: "OpenRouter API key", secret: true, env: "OPENROUTER_API_KEY", help: "openrouter.ai → Keys. The agent's model runs through OpenRouter." },
 ];
 
+/**
+ * Today's date, as the ledger build counts days. Without it a model takes the
+ * ledger's last date for today, and the journals reach into the coming months
+ * (costs spread from a prepayment). Changes once a day, so the prompt cache holds.
+ */
+function today(): string {
+  const now = new Date();
+  const long = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return `Today is ${long} (${now.toLocaleDateString("sv")}). "Now", "this month", "this year" and "the last 30 days" count from today, not from the last date in the journals, which holds some entries dated later.`;
+}
+
 /** The instructions (instructions.ts), read on every run so an edit applies at once. */
 function instructions(): string {
   try {
@@ -191,6 +202,7 @@ export class Agent {
       wraps: lockedWrites,
       sections: [
         section("preamble", () => PREAMBLE.replaceAll("{currency}", readSettings().currency).replace("{settings}", settingsPath() || "(no settings file configured)"), { tag: false }),
+        section("today", today, { tag: false }),
         section("cwd", (input) => input.env?.cwd),
         section("ledger-instructions", instructions),
       ],

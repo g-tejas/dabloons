@@ -79,7 +79,7 @@ This section describes the current development Mac. Discover again if a path or 
 - Xcode developer directory: `/Users/you/Developer/Toolchains/Xcode-27-beta-5.app/Contents/Developer`
 - Workspace: `/Users/you/Developer/dabloons/ios/ios/dabloons.xcworkspace`
 - App scheme: `dabloons`
-- Bundle identifier: `com.anonymous.dabloons`
+- Bundle identifier: `com.gtejas.dabloons`
 - Preferred Liquid Glass simulator: `iPhone 17 Pro (27.0)`
 - Compatibility simulator: an older installed iOS iPhone runtime, when available
 - `hledger`: installed through Homebrew
@@ -274,7 +274,7 @@ Before using an Argent capability, read the matching checked-in skill completely
 ### Required Argent device-control sequence
 
 1. Call `list-devices` first and prefer the already-booted iPhone 17 Pro on iOS 27. Use its returned UDID for the entire interaction session.
-2. Open dabloons with `launch-app` and bundle ID `com.anonymous.dabloons`; never locate and tap its home-screen icon.
+2. Open dabloons with `launch-app` and bundle ID `com.gtejas.dabloons`; never locate and tap its home-screen icon.
 3. If `describe` warns that the simulator was not booted through Argent, call `boot-device` once with that UDID and `force=true`, relaunch the app, and then continue. This reboots the simulator but does not erase it.
 4. For React Native work, call `debugger-status` on Metro port 8081 and then `debugger-connect` if needed. Keep using the stable simulator UDID as `device_id`; retain the returned logical ID only when a tool explicitly requires it.
 5. Discover before every interaction. Prefer `debugger-component-tree` for React components, `describe` for the accessibility tree and system UI, and `native-describe-screen` for UIKit details. Coordinates are normalized from 0 to 1. Never infer coordinates from a screenshot.
@@ -292,7 +292,7 @@ argent tools describe list-devices
 argent run list-devices --json
 argent run launch-app \
   --udid <UDID_FROM_LIST_DEVICES> \
-  --bundleId com.anonymous.dabloons \
+  --bundleId com.gtejas.dabloons \
   --json
 ```
 
@@ -344,7 +344,7 @@ export DEVELOPER_DIR=/Users/you/Developer/Toolchains/Xcode-27-beta-5.app/Content
 xcrun simctl list devices available
 xcrun simctl list devices booted
 open "$DEVELOPER_DIR/Applications/Simulator.app"
-xcrun simctl launch booted com.anonymous.dabloons
+xcrun simctl launch booted com.gtejas.dabloons
 xcrun simctl io booted screenshot /tmp/dabloons-simulator.png
 ```
 

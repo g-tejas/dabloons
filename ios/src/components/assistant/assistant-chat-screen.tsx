@@ -48,6 +48,12 @@ import {
   takePhoto,
 } from '@/lib/attachments';
 import { followChat } from '@/lib/chat-stream';
+import {
+  composerFocused,
+  setComposerDrafts as setDrafts,
+  shareErrorShown,
+  useComposerDrafts,
+} from '@/lib/composer-drafts';
 import { useSpendRows } from '@/lib/spend-tree';
 import type { ChatAttachment, ChatMessage, ChatSession, LiveFrame } from '@/lib/types';
 import { useDabloons } from '@/state/dabloons';
@@ -61,17 +67,19 @@ const UNDO_MS = 5000;
  * composer's border carries a moving rainbow and a single quiet line says
  * what it is doing; answers stream in as markdown. Pulling up past the end
  * of the chat and releasing clears it, with a few seconds to undo. The +
- * in the composer attaches a photo (camera or library) or a file. Text
- * selects like any iOS text (handles and all); the button under an answer shares all of it (the share sheet
- * has Copy); a soft tick says an answer is done; an empty chat offers three
- * questions drawn from the ledger.
+ * in the composer attaches a photo (camera or library) or a file; photos and
+ * files shared from another app's share sheet land there too. Text selects
+ * like any iOS text (handles and all); the button under an answer shares all
+ * of it (the share sheet has Copy); a soft tick says an answer is done; an
+ * empty chat offers three questions drawn from the ledger.
  */
 export function AssistantChatScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const [chat, setChat] = useState<ChatSession | null>(null);
   const [live, setLive] = useState<LiveFrame | null>(null);
   const [input, setInput] = useState('');
-  const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
+  // Kept in a store so files shared from another app reach the composer (lib/composer-drafts.ts).
+  const { drafts, focusPending, error: shareError } = useComposerDrafts();
   const [attaching, setAttaching] = useState(false);
   const [pending, setPending] = useState<ChatMessage | null>(null);
   const [sending, setSending] = useState(false);
@@ -81,6 +89,7 @@ export function AssistantChatScreen() {
   const [generation, setGeneration] = useState(0);
   const [undoVisible, setUndoVisible] = useState(false);
   const [armed, setArmed] = useState(false);
+  const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -128,6 +137,18 @@ export function AssistantChatScreen() {
   const streaming = thinking && live?.text ? live.text : '';
   const messages = useMemo(() => [...(chat?.messages ?? []), ...(pending ? [pending] : [])], [chat?.messages, pending]);
   const canClear = messages.length > 0 && !thinking;
+  // A failed share's reason shows in the error line until the next message.
+  const shownError = error ?? shareError;
+
+  // After a share the message box takes focus, once it can be typed in (the chat loaded, no answer running).
+  useEffect(() => {
+    if (!focusPending || !chat || thinking) return;
+    const timer = setTimeout(() => {
+      inputRef.current?.focus();
+      composerFocused();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [focusPending, chat, thinking]);
 
   const send = useCallback(
     async (text: string) => {
@@ -146,6 +167,7 @@ export function AssistantChatScreen() {
       });
       setSending(true);
       setError(null);
+      shareErrorShown();
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       try {
         setChat(await dabloonsApi.sendChatMessage(content, files.map(({ name, mimeType, data }) => ({ name, mimeType, data }))));
@@ -322,10 +344,10 @@ export function AssistantChatScreen() {
                 {streaming ? <Message live message={{ id: 'streaming', role: 'assistant', content: streaming, created_at: '' }} /> : null}
                 {thinking ? <Status text={activityLabel(live, Boolean(streaming))} /> : null}
 
-                {error ? (
+                {shownError ? (
                   <View style={styles.error}>
                     <Ionicons color={AppColors.danger} name="alert-circle-outline" size={16} />
-                    <Text style={styles.errorText}>{error}</Text>
+                    <Text style={styles.errorText}>{shownError}</Text>
                   </View>
                 ) : null}
               </Animated.ScrollView>
@@ -380,6 +402,7 @@ export function AssistantChatScreen() {
                     )}
                   </Pressable>
                   <TextInput
+                    ref={inputRef}
                     accessibilityLabel="Message dabloons"
                     editable={!thinking && Boolean(chat)}
                     maxLength={4000}

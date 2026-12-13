@@ -68,6 +68,9 @@ export function MonthScrubber({
   const max = Math.max(1, ...totals);
   const single = from === to;
   const span = to - from + 1;
+  // Every month as three letters, as large as fits its column (24 months are narrow).
+  const column = width / Math.max(1, periods.length);
+  const letters = { fontSize: width ? Math.min(10, Math.max(7.5, column / 1.9)) : 10, width: column || 32 };
 
   const years = useMemo(() => {
     const out: { year: string; first: number; last: number }[] = [];
@@ -237,7 +240,7 @@ export function MonthScrubber({
                     ]}
                   />
                 </View>
-                <Text numberOfLines={1} style={[styles.month, on && styles.monthOn]}>{period.short.slice(0, on && single ? 3 : 1)}</Text>
+                <Text numberOfLines={1} style={[styles.month, letters, on && styles.monthOn]}>{period.short.slice(0, 3)}</Text>
               </View>
             );
           })}
@@ -296,7 +299,7 @@ const styles = StyleSheet.create({
   barOn: { backgroundColor: AppColors.accent },
   barCompare: { backgroundColor: AppColors.textTertiary },
   amount: { color: AppColors.text, fontSize: 10, ...Numerals, fontWeight: '700', marginBottom: 3, position: 'absolute', top: 0, width: 80, textAlign: 'center' },
-  month: { color: AppColors.textTertiary, fontSize: 11, fontWeight: '600', marginTop: 5, textAlign: 'center', width: 32 },
+  month: { color: AppColors.textTertiary, fontWeight: '600', letterSpacing: -0.2, marginTop: 5, textAlign: 'center' },
   monthOn: { color: AppColors.text, fontWeight: '700' },
   years: { flexDirection: 'row', marginTop: -6 },
   year: { alignItems: 'center', gap: 3, paddingHorizontal: 3 },

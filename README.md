@@ -175,7 +175,7 @@ Everything of yours that is not the ledger lives in one home directory, like
 
 ```
 ~/.dabloons/
-├─ settings.json  currency, groups, emojis, names, model, connectors on  --cfg, DABLOONS_CFG
+├─ settings.json  currency, groups, names, model, connectors on  --cfg, DABLOONS_CFG
 ├─ agent.md       the agent's instructions and memory   --agent-md, DABLOONS_AGENT_MD
 ├─ connectors/    every connector, one .ts file each     --connectors, DABLOONS_CONNECTORS_DIR
 ├─ data/          conversations, devices, connector state  --data, DABLOONS_DATA_DIR
@@ -198,17 +198,15 @@ without it everything is in S$ with no investment accounts:
     "retirement": ["assets:pension"],
     "receivables": ["assets:receivables"]
   },
-  "emoji": { "expenses:pets": "🐶", "expenses:food": "" },
-  "names": { "liabilities:card": "Credit card" },
+  "names": { "liabilities:card": "💳 Credit card", "expenses:pets": "🐶 Pets" },
   "model": "anthropic/claude-opus-5.5"
 }
 ```
 
 An account in a group brings everything under it; `investments` and
-`retirement` make up the Investments page. Emojis are by exact account name,
-over a default set (`""` turns one off). `names` are display names for the app
-and push notifications, also by exact account name; an account without one shows as
-written. `model` is the agent's OpenRouter model ID, used from its next
+`retirement` make up the Investments page. `names` are display names for the
+app and push notifications, by exact account name; an account without one
+shows as written. An account's emoji is the start of its name. `model` is the agent's OpenRouter model ID, used from its next
 request. The app edits these in Settings →
 Preferences, the agent edits the file when asked, and either way the ledger is
 rebuilt with them within seconds. Also: `DABLOONS_HLEDGER`, `DABLOONS_PUBLISH_SQLITE`, and `DABLOONS_APNS_KEY_PATH`,

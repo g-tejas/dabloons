@@ -9,7 +9,7 @@
  * Everything that is yours and not the ledger lives in one home directory,
  * ~/.dabloons unless --home (DABLOONS_HOME) says otherwise:
  *
- *   settings.json  your settings: currency, account groups, emojis (--cfg, DABLOONS_CFG)
+ *   settings.json  your settings: currency, account groups, names (--cfg, DABLOONS_CFG)
  *   agent.md       the agent's instructions and memory (--agent-md, DABLOONS_AGENT_MD)
  *   connectors/    every connector, one .ts file each (--connectors, DABLOONS_CONNECTORS_DIR)
  *   data/          conversations, paired devices, connector state (--data, DABLOONS_DATA_DIR)

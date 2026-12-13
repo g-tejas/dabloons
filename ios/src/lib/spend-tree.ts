@@ -184,8 +184,9 @@ export function periodBefore(period: Period): Period {
   const span = spanPeriod(start, end);
   if (!period.partial) return span;
   const to = `${end.key}-${pad(Math.min(Number(period.to.slice(8)), Number(end.to.slice(8))))}`;
-  const day = (date: string) => parse(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  return { ...span, key: `before-${period.key}`, to, label: `${day(span.from)} – ${day(to)} ${to.slice(0, 4)}` };
+  const day = parse(to).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const year = to.slice(0, 4) === today().slice(0, 4) ? '' : ` ${to.slice(0, 4)}`;
+  return { ...span, key: `before-${period.key}`, to, label: `${start.short} – ${day}${year}` };
 }
 
 /** How many months a period covers; a month still running counts the part gone. */

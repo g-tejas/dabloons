@@ -188,8 +188,9 @@ No API address is built in (the app is meant to be distributed). `src/lib/server
 - Do not edit `node_modules/`. If an upstream compatibility change must be carried temporarily, update a tracked `patch-package` patch deliberately.
 - The existing `expo-modules-jsi+57.0.4.patch` qualifies Swift's `abs` call for the current Xcode toolchain. If it stops applying, investigate the dependency version and upstream fix; do not simply delete it.
 - `expo-native-compact-tabs+0.2.1.patch` forces the UIKit tab bar into its dark
-  appearance so iOS 27 Liquid Glass follows the app theme. Preserve and verify it
-  when upgrading the compact-tab package.
+  appearance so iOS 27 Liquid Glass follows the app theme, and adds an item's
+  `badge` (UIKit's dot, an empty `badgeValue`), which Review shows while anything
+  is pending. Preserve and verify it when upgrading the compact-tab package.
 - Do not run `npx expo prebuild --clean` casually: it replaces generated native state. It is appropriate after intentional native configuration changes, followed by a fresh native build and verification.
 - Keep `package-lock.json` synchronized and prefer `npm ci` for reproduction.
 

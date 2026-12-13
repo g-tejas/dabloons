@@ -20,6 +20,8 @@ export type NativeCompactTabBarItem = {
   icon: ImageSourcePropType;
   animationFrames?: readonly ImageSourcePropType[];
   accessibilityLabel?: string;
+  /** A dot on the icon, e.g. something waiting there. */
+  badge?: boolean;
 };
 
 type NativeCompactTabBarProps = ViewProps & {
@@ -45,6 +47,7 @@ type NativeItem = {
   animationFrameUris: string[];
   animationFrameScales: number[];
   accessibilityLabel?: string;
+  badge: boolean;
 };
 
 type NativeProps = Omit<NativeCompactTabBarProps, 'items'> & { items: NativeItem[] };
@@ -72,6 +75,7 @@ export function NativeCompactTabBar({ items, ...props }: NativeCompactTabBarProp
         );
         return {
           accessibilityLabel: item.accessibilityLabel,
+          badge: item.badge ?? false,
           animationFrameScales: frames.map((frame) => frame.scale),
           animationFrameUris: frames.map((frame) => frame.uri),
           imageScale: image.scale,

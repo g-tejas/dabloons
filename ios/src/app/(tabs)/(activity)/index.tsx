@@ -1422,7 +1422,7 @@ const styles = StyleSheet.create({
     paddingRight: 14,
   },
   dayRowAccent: { alignSelf: 'stretch', width: 4 },
-  dayRowAmount: { color: AppColors.text, fontSize: 15, fontVariant: Numerals, fontWeight: '600' },
+  dayRowAmount: { color: AppColors.text, fontSize: 15, ...Numerals, fontWeight: '600' },
   dayRowCopy: { flex: 1, gap: 2 },
   dayRowSubtitle: { color: AppColors.textSecondary, fontSize: 12 },
   dayRowTitle: { color: AppColors.text, fontSize: 15, fontWeight: '600' },

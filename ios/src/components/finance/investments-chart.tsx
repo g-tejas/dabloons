@@ -288,8 +288,8 @@ const styles = StyleSheet.create({
   modeSelected: { backgroundColor: AppColors.accent },
   modeText: { color: AppColors.textSecondary, fontSize: 12, fontWeight: '700' },
   modeTextSelected: { color: AppColors.accentText },
-  headline: { color: AppColors.text, fontSize: 34, fontVariant: Numerals, fontWeight: '700', letterSpacing: -0.8, marginTop: 4 },
-  subline: { fontSize: 13, fontVariant: Numerals, fontWeight: '600', marginBottom: 6, marginTop: 2 },
+  headline: { color: AppColors.text, fontSize: 34, ...Numerals, fontWeight: '700', letterSpacing: -0.8, marginTop: 4 },
+  subline: { fontSize: 13, ...Numerals, fontWeight: '600', marginBottom: 6, marginTop: 2 },
   ranges: { flexDirection: 'row', gap: 6, justifyContent: 'space-between', marginTop: 8 },
   range: { alignItems: 'center', borderRadius: 14, flex: 1, paddingVertical: 7 },
   rangeSelected: { backgroundColor: AppColors.surfaceMuted },
@@ -301,5 +301,5 @@ const styles = StyleSheet.create({
   chipDim: { opacity: 0.5 },
   dot: { borderRadius: 4, height: 8, width: 8 },
   chipName: { color: AppColors.text, flexShrink: 1, fontSize: 12, fontWeight: '600' },
-  chipValue: { color: AppColors.textSecondary, fontSize: 12, fontVariant: Numerals, fontWeight: '600' },
+  chipValue: { color: AppColors.textSecondary, fontSize: 12, ...Numerals, fontWeight: '600' },
 });

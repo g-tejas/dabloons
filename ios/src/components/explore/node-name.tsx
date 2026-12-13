@@ -98,7 +98,7 @@ export function Crumbs({ focus, onFocus }: { focus: SpendNode; onFocus: (node: S
 }
 
 const styles = StyleSheet.create({
-  delta: { fontSize: 12, fontVariant: Numerals, fontWeight: '700' },
+  delta: { fontSize: 12, ...Numerals, fontWeight: '700' },
   crumbs: { alignItems: 'center', gap: 2, paddingHorizontal: 20 },
   crumbStep: { alignItems: 'center', flexDirection: 'row', gap: 2 },
   crumbArrow: { color: AppColors.textTertiary, fontSize: 15, marginHorizontal: 2 },

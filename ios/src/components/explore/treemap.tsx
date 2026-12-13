@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
   label: { position: 'absolute' },
   labelName: { fontSize: 13, fontWeight: '700' },
   labelDetail: { marginTop: 1 },
-  labelAmount: { fontSize: 12, fontVariant: Numerals, fontWeight: '600' },
+  labelAmount: { fontSize: 12, ...Numerals, fontWeight: '600' },
   labelShare: { fontWeight: '500', opacity: 0.7 },
   labelDelta: { marginTop: 2 },
 });

@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
   bar: { backgroundColor: '#4A4640', borderRadius: 3, width: '58%' },
   barOn: { backgroundColor: AppColors.accent },
   barCompare: { backgroundColor: AppColors.textTertiary },
-  amount: { color: AppColors.text, fontSize: 10, fontVariant: Numerals, fontWeight: '700', marginBottom: 3, position: 'absolute', top: 0, width: 80, textAlign: 'center' },
+  amount: { color: AppColors.text, fontSize: 10, ...Numerals, fontWeight: '700', marginBottom: 3, position: 'absolute', top: 0, width: 80, textAlign: 'center' },
   month: { color: AppColors.textTertiary, fontSize: 11, fontWeight: '600', marginTop: 5 },
   monthOn: { color: AppColors.text, fontWeight: '700' },
 });

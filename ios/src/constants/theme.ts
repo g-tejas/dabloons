@@ -1,3 +1,4 @@
+import { getLoadedFonts } from 'expo-font';
 import type { TextStyle } from 'react-native';
 
 /**
@@ -69,9 +70,13 @@ export const Colors = {
 export const AppColors = Colors.dark;
 
 /**
- * The font features for numbers: tabular digits plus SF Pro's high-legibility
- * set (ss06), which slashes the zero. The set also tails `l` and serifs `I`,
- * so it goes on number styles, not prose. (SF Pro's zero-only variant, cv08,
- * has no React Native style.)
+ * How numbers look. With TX-02 (Berkeley Graphics' monospace, a paid font kept
+ * out of git: its .otf files go in assets/fonts/private/, embedded at prebuild
+ * by plugins/with-private-fonts.js) they are set in it, its ss01 slashing the
+ * zero. Without it they stay SF Pro, with tabular digits and the
+ * high-legibility set (ss06), which slashes the zero but also tails `l` and
+ * serifs `I`, so this goes on number styles, not prose.
  */
-export const Numerals: TextStyle['fontVariant'] = ['tabular-nums', 'stylistic-six'];
+export const Numerals: TextStyle = getLoadedFonts().includes('TX-02-Regular')
+  ? { fontFamily: 'TX-02', fontVariant: ['stylistic-one'] }
+  : { fontVariant: ['tabular-nums', 'stylistic-six'] };

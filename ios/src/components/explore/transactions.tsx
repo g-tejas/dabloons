@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 3, minWidth: 0 },
   name: { color: AppColors.text, fontSize: 14, fontWeight: '600' },
   meta: { color: AppColors.textTertiary, fontSize: 12 },
-  amount: { color: AppColors.text, fontSize: 14, fontVariant: Numerals, fontWeight: '600' },
+  amount: { color: AppColors.text, fontSize: 14, ...Numerals, fontWeight: '600' },
   more: { alignItems: 'center', paddingVertical: 12 },
   moreText: { color: AppColors.textSecondary, fontSize: 14, fontWeight: '600' },
   pressed: { opacity: 0.6 },

@@ -10,7 +10,7 @@ import { Transactions } from '@/components/explore/transactions';
 import { EyeButton } from '@/components/eye-button';
 import { Treemap } from '@/components/explore/treemap';
 import { useDrill } from '@/components/explore/use-drill';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { today } from '@/lib/format';
 import {
   buildSpendTree,
@@ -165,10 +165,10 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingTop: 8 },
   eyebrow: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   headline: { alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between', marginTop: 2 },
-  total: { color: AppColors.text, flexShrink: 1, fontSize: 38, fontVariant: ['tabular-nums'], fontWeight: '700', letterSpacing: -1.2 },
+  total: { color: AppColors.text, flexShrink: 1, fontSize: 38, fontVariant: Numerals, fontWeight: '700', letterSpacing: -1.2 },
   change: { alignItems: 'flex-end', gap: 2, paddingBottom: 7 },
   changeValue: { fontSize: 14 },
-  changeCaption: { color: AppColors.textTertiary, fontSize: 12, fontVariant: ['tabular-nums'] },
+  changeCaption: { color: AppColors.textTertiary, fontSize: 12, fontVariant: Numerals },
   crumbs: { marginTop: 8 },
   chart: { alignItems: 'center', marginTop: 8, paddingHorizontal: 20 },
   list: { paddingHorizontal: 20, paddingTop: 22 },

@@ -138,7 +138,7 @@ function page(fragment: string, chartHeight: string) {
   --chart-height: ${chartHeight};
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px/1.4 var(--font); -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px/1.4 var(--font); font-feature-settings: "cv08"; -webkit-text-size-adjust: 100%; }
 body { padding: 14px; }
 </style>
 <script>

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View } from 'react-native';
 
 import { AccountName } from '@/components/account-name';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { useMoney } from '@/lib/privacy';
 import { homeCurrency } from '@/lib/settings';
 import { parentAccount, pathTo, type SpendNode } from '@/lib/spend-tree';
@@ -98,7 +98,7 @@ export function Crumbs({ focus, onFocus }: { focus: SpendNode; onFocus: (node: S
 }
 
 const styles = StyleSheet.create({
-  delta: { fontSize: 12, fontVariant: ['tabular-nums'], fontWeight: '700' },
+  delta: { fontSize: 12, fontVariant: Numerals, fontWeight: '700' },
   crumbs: { alignItems: 'center', gap: 2, paddingHorizontal: 20 },
   crumbStep: { alignItems: 'center', flexDirection: 'row', gap: 2 },
   crumbArrow: { color: AppColors.textTertiary, fontSize: 15, marginHorizontal: 2 },

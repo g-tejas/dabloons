@@ -22,7 +22,7 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { formatDate, formatMoney } from '@/lib/format';
 import { percentChange, useMoney } from '@/lib/privacy';
 import type { LedgerPoint } from '@/lib/ledger';
@@ -266,8 +266,8 @@ const styles = StyleSheet.create({
   rollingValue: { alignItems: 'center', flexDirection: 'row', height: 56, overflow: 'hidden' },
   valueCharacter: { color: AppColors.text, fontSize: 48, fontWeight: '500', letterSpacing: -2, lineHeight: 56 },
   digitWindow: { height: 56, overflow: 'hidden', width: 27 },
-  digit: { color: AppColors.text, fontSize: 48, fontVariant: ['tabular-nums'], fontWeight: '500', height: 56, letterSpacing: -2, lineHeight: 56, textAlign: 'center' },
-  change: { fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  digit: { color: AppColors.text, fontSize: 48, fontVariant: Numerals, fontWeight: '500', height: 56, letterSpacing: -2, lineHeight: 56, textAlign: 'center' },
+  change: { fontSize: 14, fontVariant: Numerals, fontWeight: '600' },
   periods: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   period: { alignItems: 'center', borderRadius: 18, minWidth: 48, paddingHorizontal: 12, paddingVertical: 8 },
   periodSelected: { backgroundColor: AppColors.surfaceMuted },

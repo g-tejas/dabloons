@@ -4,7 +4,7 @@ import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { Linking, ScrollView, type StyleProp, StyleSheet, Text, TextInput, type TextStyle, View } from 'react-native';
 
 import { HtmlChart, HtmlChartPlaceholder } from '@/components/assistant/html-chart';
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 
 /**
  * The markdown the agent writes in chat, parsed by `marked` and drawn with
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   list: { gap: 6 },
   item: { flexDirection: 'row', gap: 8, paddingRight: 4 },
   marker: { color: AppColors.textTertiary, minWidth: 12 },
-  number: { fontVariant: ['tabular-nums'], minWidth: 20 },
+  number: { fontVariant: Numerals, minWidth: 20 },
   task: { marginTop: 3.5 },
   itemBody: { flex: 1, gap: 6 },
   itemLoose: { gap: 12 },
@@ -356,6 +356,6 @@ const styles = StyleSheet.create({
   cell: { color: AppColors.text, fontSize: 14, lineHeight: 19, paddingHorizontal: 12, paddingVertical: 9 },
   headerCell: { color: AppColors.textSecondary, fontSize: 13, fontWeight: '600' },
   totalCell: { fontWeight: '700' },
-  numberCell: { fontVariant: ['tabular-nums'], textAlign: 'right' },
+  numberCell: { fontVariant: Numerals, textAlign: 'right' },
   centerCell: { textAlign: 'center' },
 });

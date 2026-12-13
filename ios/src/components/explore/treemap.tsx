@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Numerals } from '@/constants/theme';
 import { ink, share, type SpendNode } from '@/lib/spend-tree';
 
 import { haptics } from './haptics';
@@ -374,7 +375,7 @@ const styles = StyleSheet.create({
   label: { position: 'absolute' },
   labelName: { fontSize: 13, fontWeight: '700' },
   labelDetail: { marginTop: 1 },
-  labelAmount: { fontSize: 12, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  labelAmount: { fontSize: 12, fontVariant: Numerals, fontWeight: '600' },
   labelShare: { fontWeight: '500', opacity: 0.7 },
   labelDelta: { marginTop: 2 },
 });

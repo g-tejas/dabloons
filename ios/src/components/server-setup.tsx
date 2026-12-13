@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppColors } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { checkServer, normalizeServerUrl, pairServer, parsePairLink } from '@/lib/server';
 import { simulatorArgument } from '../../modules/widget-preview';
 
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 13,
   },
-  code: { flex: 1, fontVariant: ['tabular-nums'], letterSpacing: 1 },
+  code: { flex: 1, fontVariant: Numerals, letterSpacing: 1 },
   button: { alignItems: 'center', backgroundColor: AppColors.accent, borderRadius: 14, justifyContent: 'center', minWidth: 88, paddingHorizontal: 16 },
   buttonText: { color: AppColors.accentText, fontSize: 15, fontWeight: '700' },
   disabled: { opacity: 0.4 },

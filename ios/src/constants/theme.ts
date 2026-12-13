@@ -1,3 +1,5 @@
+import type { TextStyle } from 'react-native';
+
 /**
  * Pearl is dabloons' dark visual system: warm charcoal surfaces, ivory controls,
  * and restrained semantic colors. The app intentionally stays in dark mode.
@@ -65,3 +67,11 @@ export const Colors = {
 } as const;
 
 export const AppColors = Colors.dark;
+
+/**
+ * The font features for numbers: tabular digits plus SF Pro's high-legibility
+ * set (ss06), which slashes the zero. The set also tails `l` and serifs `I`,
+ * so it goes on number styles, not prose. (SF Pro's zero-only variant, cv08,
+ * has no React Native style.)
+ */
+export const Numerals: TextStyle['fontVariant'] = ['tabular-nums', 'stylistic-six'];

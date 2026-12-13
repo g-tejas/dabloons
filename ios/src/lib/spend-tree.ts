@@ -141,8 +141,62 @@ export function previousMonth(period: Period): Period {
   return { ...full, to: `${full.key}-${pad(day)}`, label: `${full.short} 1–${day}` };
 }
 
+const monthsBetween = (from: string, to: string) =>
+  (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+const shiftMonth = (key: string, by: number) => {
+  const date = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1 + by, 1, 12);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+};
+/** A span's first and last month ("2026-07..2026-12"); a month is both. */
+const spanKeys = (period: Period) => {
+  const [first, last = first] = period.key.split('..');
+  return { first, last };
+};
+
+/** The months from `first` to `last` as one period: "Jul – Dec 2026", "2025", "Oct – Dec so far", "2026 so far". */
+export function spanPeriod(first: Period, last: Period): Period {
+  if (first.key === last.key) return first;
+  const year = first.key.slice(0, 4);
+  const lastYear = last.key.slice(0, 4);
+  const wholeYear = year === lastYear && first.key.endsWith('-01') && (last.key.endsWith('-12') || last.partial);
+  const start = year === lastYear ? first.short : `${first.short} ${year}`;
+  return {
+    key: `${first.key}..${last.key}`,
+    from: first.from,
+    to: last.to,
+    label: wholeYear ? `${year}${last.partial ? ' so far' : ''}` : `${start} – ${last.short} ${last.partial ? 'so far' : lastYear}`,
+    short: wholeYear ? year : `${first.short}–${last.short}`,
+    partial: last.partial,
+  };
+}
+
+/**
+ * As many months just before a period, to compare it with. When it is still
+ * running, only as far into its last month as it has gone, so the two compare
+ * fairly.
+ */
+export function periodBefore(period: Period): Period {
+  const { first, last } = spanKeys(period);
+  if (first === last) return previousMonth(period);
+  const months = monthsBetween(first, last) + 1;
+  const start = monthPeriod(shiftMonth(first, -months), '9999-12-31');
+  const end = monthPeriod(shiftMonth(last, -months), '9999-12-31');
+  const span = spanPeriod(start, end);
+  if (!period.partial) return span;
+  const to = `${end.key}-${pad(Math.min(Number(period.to.slice(8)), Number(end.to.slice(8))))}`;
+  const day = (date: string) => parse(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return { ...span, key: `before-${period.key}`, to, label: `${day(span.from)} – ${day(to)} ${to.slice(0, 4)}` };
+}
+
+/** How many months a period covers; a month still running counts the part gone. */
+export function monthsIn(period: Period) {
+  const { first, last } = spanKeys(period);
+  const days = new Date(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 0).getDate();
+  return monthsBetween(first, last) + Number(period.to.slice(8)) / days;
+}
+
 /** The months from the first expense to this one, the last `max` of them. */
-export function monthPeriods(rows: SpendRow[], now = today(), max = 18): Period[] {
+export function monthPeriods(rows: SpendRow[], now = today(), max = 24): Period[] {
   const first = rows.find((row) => row.root === 'expenses')?.date ?? now;
   const periods: Period[] = [];
   let year = Number(first.slice(0, 4));

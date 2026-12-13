@@ -422,16 +422,13 @@ export async function loadBalanceTotals(db: SQLiteDatabase): Promise<BalanceTota
 }
 
 /**
- * Home: this month's spending against a usual month, and the savings rate.
+ * Home: this month's spending against a usual month.
  * Spending is every expense posting, pending included, as hledger counts it.
  */
 export type HomeStats = {
   month: MonthPace;
   /** The last 30 days and the 30 before them (the chat's suggested question). */
   last30: { since: string; total: number; previous: number };
-  /** Over the last 3 full months: revenue and expenses, for the savings rate. */
-  income: number;
-  spent: number;
 };
 
 export type MonthPace = {
@@ -460,7 +457,7 @@ function median(values: number[]) {
 }
 
 export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<HomeStats> {
-  const [days, first, totals, savings] = await Promise.all([
+  const [days, first, totals] = await Promise.all([
     db.getAllAsync<{ date: string; amount: number }>(
       `SELECT date, sum(amount) AS amount FROM postings
        WHERE acct1 = 'expenses' AND date BETWEEN date(?1, 'start of month', '-6 months') AND ?1
@@ -473,12 +470,6 @@ export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<
               coalesce(sum(amount) FILTER (WHERE date BETWEEN date(?1, '-29 days') AND ?1), 0) AS total,
               coalesce(sum(amount) FILTER (WHERE date BETWEEN date(?1, '-59 days') AND date(?1, '-30 days')), 0) AS previous
        FROM postings WHERE acct1 = 'expenses'`,
-      today,
-    ),
-    db.getFirstAsync<{ income: number; spent: number }>(
-      `SELECT coalesce(-sum(amount) FILTER (WHERE acct1 = 'revenues'), 0) AS income,
-              coalesce(sum(amount) FILTER (WHERE acct1 = 'expenses'), 0) AS spent
-       FROM postings WHERE date >= date(?1, 'start of month', '-3 months') AND date < date(?1, 'start of month')`,
       today,
     ),
   ]);
@@ -513,8 +504,6 @@ export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<
       months: before.length,
     },
     last30: { since: totals?.since ?? today, total: totals?.total ?? 0, previous: totals?.previous ?? 0 },
-    income: savings?.income ?? 0,
-    spent: savings?.spent ?? 0,
   };
 }
 

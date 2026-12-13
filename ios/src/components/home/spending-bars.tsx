@@ -102,5 +102,5 @@ export function SpendingBars({
 
 const styles = StyleSheet.create({
   axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  axisText: { color: AppColors.textTertiary, fontSize: 11, fontVariant: Numerals },
+  axisText: { color: AppColors.textTertiary, fontSize: 11, ...Numerals },
 });

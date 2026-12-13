@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   list: { gap: 6 },
   item: { flexDirection: 'row', gap: 8, paddingRight: 4 },
   marker: { color: AppColors.textTertiary, minWidth: 12 },
-  number: { fontVariant: Numerals, minWidth: 20 },
+  number: { ...Numerals, minWidth: 20 },
   task: { marginTop: 3.5 },
   itemBody: { flex: 1, gap: 6 },
   itemLoose: { gap: 12 },
@@ -356,6 +356,6 @@ const styles = StyleSheet.create({
   cell: { color: AppColors.text, fontSize: 14, lineHeight: 19, paddingHorizontal: 12, paddingVertical: 9 },
   headerCell: { color: AppColors.textSecondary, fontSize: 13, fontWeight: '600' },
   totalCell: { fontWeight: '700' },
-  numberCell: { fontVariant: Numerals, textAlign: 'right' },
+  numberCell: { ...Numerals, textAlign: 'right' },
   centerCell: { textAlign: 'center' },
 });

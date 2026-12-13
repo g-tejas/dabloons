@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Paid fonts, embedded when present (plugins/with-private-fonts.js)
+/assets/fonts/private/

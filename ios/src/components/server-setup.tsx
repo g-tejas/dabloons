@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 13,
   },
-  code: { flex: 1, fontVariant: Numerals, letterSpacing: 1 },
+  code: { flex: 1, ...Numerals, letterSpacing: 1 },
   button: { alignItems: 'center', backgroundColor: AppColors.accent, borderRadius: 14, justifyContent: 'center', minWidth: 88, paddingHorizontal: 16 },
   buttonText: { color: AppColors.accentText, fontSize: 15, fontWeight: '700' },
   disabled: { opacity: 0.4 },

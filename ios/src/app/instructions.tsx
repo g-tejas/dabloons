@@ -479,7 +479,7 @@ const styles = StyleSheet.create({
   intro: { color: AppColors.textSecondary, fontSize: 15, lineHeight: 22 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 4 },
   meta: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  metaText: { color: AppColors.textTertiary, fontSize: 13, fontVariant: Numerals },
+  metaText: { color: AppColors.textTertiary, fontSize: 13, ...Numerals },
 
   index: { backgroundColor: AppColors.background, borderBottomColor: AppColors.border, borderBottomWidth: StyleSheet.hairlineWidth },
   indexContent: { gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
@@ -544,7 +544,7 @@ const styles = StyleSheet.create({
   toolPressed: { backgroundColor: AppColors.surfaceSelected },
   toolText: { color: AppColors.text, fontSize: 17, fontWeight: '700' },
   toolBold: { fontWeight: '900' },
-  toolbarCount: { color: AppColors.textTertiary, flex: 1, fontSize: 12, fontVariant: Numerals, textAlign: 'right' },
+  toolbarCount: { color: AppColors.textTertiary, flex: 1, fontSize: 12, ...Numerals, textAlign: 'right' },
 
   toastRow: { alignItems: 'center', bottom: 28, left: 0, position: 'absolute', right: 0 },
   toast: {

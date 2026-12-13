@@ -42,7 +42,6 @@
           "backgroundColor": "#100F0E"
         }
       ],
-      "expo-font",
       "./plugins/with-ios-27-scenes",
       [
         "expo-widgets",
@@ -117,6 +116,7 @@
         }
       ],
       "./plugins/with-share-extension-name",
+      "./plugins/with-private-fonts",
       [
         "expo-share-intent",
         {

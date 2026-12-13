@@ -8,8 +8,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { tabBarController } from '@/components/compact-tab-controller';
 import { EyeButton } from '@/components/eye-button';
 import { HomeTiles } from '@/components/explore/home-tiles';
+import { Biggest } from '@/components/home/biggest';
 import { ComingUp } from '@/components/home/coming-up';
-import { Latest } from '@/components/home/latest';
 import { MonthHero } from '@/components/home/month-hero';
 import { ReviewStack } from '@/components/home/review-stack';
 import { Section } from '@/components/home/ui';
@@ -27,7 +27,7 @@ const PAD = 20;
 /**
  * Home, in the order the questions come: how this month is going (against a
  * usual month), what waits for review, where the money went (Explore's tiles
- * for this month), what charges next, the latest transactions, and net worth
+ * for this month), what charges next, the month's biggest expenses, and net worth
  * with the savings rate. Every number comes from the local ledger
  * (`loadHomeStats` and the shared state).
  */
@@ -124,7 +124,7 @@ export default function HomeScreen() {
               </Animated.View>
 
               <Animated.View entering={FadeInDown.duration(450).delay(240)}>
-                <Latest transactions={transactions} />
+                <Biggest month={period.key} transactions={transactions} />
               </Animated.View>
 
               <Animated.View entering={FadeInDown.duration(450).delay(280)}>

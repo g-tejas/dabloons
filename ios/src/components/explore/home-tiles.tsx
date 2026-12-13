@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AppColors } from '@/constants/theme';
-import { today } from '@/lib/format';
-import { buildSpendTree, categoryColors, recentDays, rowsIn, useSpendRows } from '@/lib/spend-tree';
+import { buildSpendTree, categoryColors, type Period, rowsIn, useSpendRows } from '@/lib/spend-tree';
 import { useDabloons } from '@/state/dabloons';
 
 import { Crumbs } from './node-name';
@@ -11,19 +10,15 @@ import { Transactions } from './transactions';
 import { Treemap } from './treemap';
 import { useDrill } from './use-drill';
 
-/** Home's "Where it went": the last 30 days as Explore's tiles, with the transactions once you pick or open one. */
-export function HomeTiles({ onInteracting }: { onInteracting: (active: boolean) => void }) {
+/** Home's "Where it went": a period (this month) as Explore's tiles, `width` wide, with the transactions once you pick or open one. */
+export function HomeTiles({ period, width, onInteracting }: { period: Period; width: number; onInteracting: (active: boolean) => void }) {
   const { db } = useDabloons();
   const rows = useSpendRows(db);
-  const { width: screen } = useWindowDimensions();
-  const now = today();
-  const period = useMemo(() => recentDays(30, now), [now]);
   const colors = useMemo(() => (rows ? categoryColors(rows) : new Map<string, string>()), [rows]);
   const tree = useMemo(() => (rows ? buildSpendTree(rowsIn(rows, period), colors) : null), [rows, period, colors]);
   const drill = useDrill(tree);
   const focus = drill.focus;
-  const width = screen - 76;
-  const height = Math.round(Math.min(width * 0.78, 300));
+  const height = Math.round(Math.min(width * 0.8, 320));
   if (!tree || !focus) {
     return (
       <View style={[styles.loading, { height }]}>
@@ -62,6 +57,6 @@ export function HomeTiles({ onInteracting }: { onInteracting: (active: boolean) 
 
 const styles = StyleSheet.create({
   loading: { alignItems: 'center', justifyContent: 'center' },
-  crumbs: { marginBottom: 10, marginHorizontal: -18 },
+  crumbs: { marginBottom: 10, marginHorizontal: -20 },
   list: { marginTop: 18 },
 });

@@ -421,43 +421,58 @@ export async function loadBalanceTotals(db: SQLiteDatabase): Promise<BalanceTota
   };
 }
 
-/** Home: spending over the last 30 days (every expense posting, pending included, as hledger counts it). */
+/**
+ * Home: this month's spending against a usual month, and the savings rate.
+ * Spending is every expense posting, pending included, as hledger counts it.
+ */
 export type HomeStats = {
-  /** The last 30 days, oldest first: S$ spent each day. */
-  days: { date: string; amount: number }[];
-  total: number;
-  /** The 30 days before those. */
-  previousTotal: number;
-  /** The 5 largest expense postings of the last 30 days. */
-  /** `title` is the note, else the payee; `payee` is set only when the note is the title. */
-  biggest: { title: string; payee: string; account: string; date: string; amount: number }[];
+  month: MonthPace;
+  /** The last 30 days and the 30 before them (the chat's suggested question). */
+  last30: { since: string; total: number; previous: number };
   /** Over the last 3 full months: revenue and expenses, for the savings rate. */
   income: number;
   spent: number;
 };
 
+export type MonthPace = {
+  /** This month (YYYY-MM), today's day of it, and how many days it has. */
+  key: string;
+  day: number;
+  length: number;
+  /** Spent each day so far, the 1st first. */
+  days: number[];
+  /**
+   * A usual month, as a running total: for each day of this month, the median
+   * of what the full months before it (up to 6) had spent by that day, a
+   * shorter month counting its total. [] when there are none.
+   */
+  usual: number[];
+  /** How many months `usual` is the median of. */
+  months: number;
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
 export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<HomeStats> {
-  const [days, totals, biggest, savings] = await Promise.all([
+  const [days, first, totals, savings] = await Promise.all([
     db.getAllAsync<{ date: string; amount: number }>(
-      `WITH RECURSIVE grid(date) AS (
-         SELECT date(?1, '-29 days') UNION ALL SELECT date(date, '+1 day') FROM grid WHERE date < ?1
-       )
-       SELECT g.date, coalesce(sum(p.amount), 0) AS amount
-       FROM grid g LEFT JOIN postings p ON p.date = g.date AND p.acct1 = 'expenses'
-       GROUP BY g.date ORDER BY g.date`,
+      `SELECT date, sum(amount) AS amount FROM postings
+       WHERE acct1 = 'expenses' AND date BETWEEN date(?1, 'start of month', '-6 months') AND ?1
+       GROUP BY date`,
       today,
     ),
-    db.getFirstAsync<{ total: number; previous: number }>(
-      `SELECT coalesce(sum(amount) FILTER (WHERE date BETWEEN date(?1, '-29 days') AND ?1), 0) AS total,
+    db.getFirstAsync<{ date: string | null }>(`SELECT min(date) AS date FROM postings`),
+    db.getFirstAsync<{ since: string; total: number; previous: number }>(
+      `SELECT date(?1, '-29 days') AS since,
+              coalesce(sum(amount) FILTER (WHERE date BETWEEN date(?1, '-29 days') AND ?1), 0) AS total,
               coalesce(sum(amount) FILTER (WHERE date BETWEEN date(?1, '-59 days') AND date(?1, '-30 days')), 0) AS previous
        FROM postings WHERE acct1 = 'expenses'`,
-      today,
-    ),
-    db.getAllAsync<{ title: string; payee: string; account: string; date: string; amount: number }>(
-      `SELECT CASE WHEN note <> '' THEN note ELSE payee END AS title,
-              CASE WHEN note <> '' THEN payee ELSE '' END AS payee, account, date, amount
-       FROM postings WHERE acct1 = 'expenses' AND date BETWEEN date(?1, '-29 days') AND ?1
-       ORDER BY amount DESC LIMIT 5`,
       today,
     ),
     db.getFirstAsync<{ income: number; spent: number }>(
@@ -467,11 +482,37 @@ export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<
       today,
     ),
   ]);
+  const spent = new Map(days.map((row) => [row.date, row.amount]));
+  const [year, month, day] = today.split('-').map(Number);
+  const monthOf = (back: number) => {
+    const start = new Date(year, month - 1 - back, 1);
+    return {
+      key: `${start.getFullYear()}-${pad2(start.getMonth() + 1)}`,
+      length: new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate(),
+    };
+  };
+  const running = (key: string, length: number) => {
+    let total = 0;
+    return Array.from({ length }, (_, i) => (total += spent.get(`${key}-${pad2(i + 1)}`) ?? 0));
+  };
+  const current = monthOf(0);
+  // Full months only: one the ledger starts partway through would look cheap.
+  const before = [6, 5, 4, 3, 2, 1]
+    .map(monthOf)
+    .filter((m) => first?.date && `${m.key}-01` >= first.date)
+    .map((m) => running(m.key, m.length));
   return {
-    days,
-    total: totals?.total ?? 0,
-    previousTotal: totals?.previous ?? 0,
-    biggest,
+    month: {
+      key: current.key,
+      day,
+      length: current.length,
+      days: Array.from({ length: day }, (_, i) => spent.get(`${current.key}-${pad2(i + 1)}`) ?? 0),
+      usual: before.length
+        ? Array.from({ length: current.length }, (_, i) => median(before.map((m) => m[Math.min(i, m.length - 1)])))
+        : [],
+      months: before.length,
+    },
+    last30: { since: totals?.since ?? today, total: totals?.total ?? 0, previous: totals?.previous ?? 0 },
     income: savings?.income ?? 0,
     spent: savings?.spent ?? 0,
   };

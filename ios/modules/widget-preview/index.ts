@@ -19,8 +19,9 @@ const native = requireOptionalNativeModule<{ simulatorArgument(key: string): str
 /**
  * A launch argument, in the simulator only (null on a device):
  * `-DabloonsLink <pairing link>` pairs as that link would, and
- * `-DabloonsOpen <path>` opens that screen. For scripts driving the simulator.
+ * `-DabloonsOpen <path>` opens that screen, and `-DabloonsScroll <points>`
+ * starts Home scrolled that far down. For scripts driving the simulator.
  */
-export function simulatorArgument(key: 'DabloonsLink' | 'DabloonsOpen'): string | null {
+export function simulatorArgument(key: 'DabloonsLink' | 'DabloonsOpen' | 'DabloonsScroll'): string | null {
   return native?.simulatorArgument(key) ?? null;
 }

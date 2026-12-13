@@ -35,7 +35,7 @@ thing that writes them. It does five things:
 2. **Speaks the dabloons protocol** with every paired device: one WebSocket each,
    JSON messages both ways (below). Devices pair with a one-time code.
 3. **Hosts the ledger agent.** A [pi-durable](https://www.npmjs.com/package/@earendil-works/pi-durable)
-   agent (Claude Opus 5.5 through OpenRouter by default; settings `model`) with a full shell in the ledger
+   agent (GPT-6.1 Terra through OpenRouter by default; settings `model`) with a full shell in the ledger
    directory. It edits the journals directly; transactions it adds or edits land as
    pending (`!`) until you confirm them in the app. The app's AI tab is one chat with it.
    Conversations are durable: a run survives a restart or a dropped request.

@@ -16,7 +16,7 @@
  *   names     a display name per account, by exact name, for the app and
  *             push notifications; an account without one shows as written
  *   model     the agent's model, an OpenRouter model ID (applies to its
- *             next request)                                           "anthropic/claude-opus-5.5"
+ *             next request)                                           "openai/gpt-6.1-terra"
  *   connectors  the connectors that are on, by name (file name without
  *             .ts); the rest stay off. Kept apart from the settings above:
  *             the app switches them one at a time (connectorsOn,
@@ -67,7 +67,7 @@ export const DEFAULTS: Settings = {
     "assets:receivables": "🤝",
   },
   names: {},
-  model: "anthropic/claude-opus-5.5",
+  model: "openai/gpt-6.1-terra",
 };
 
 /** The group names in the ledger (accounts.grp, balances_daily.grp). */
@@ -233,7 +233,7 @@ function validate(value: unknown): Partial<Settings> {
     out.salary = input.salary.trim();
   }
   if (input.model !== undefined) {
-    if (typeof input.model !== "string" || !/^[\w.~/:-]{1,120}$/.test(input.model.trim())) throw new SettingsError("model must be an OpenRouter model ID like anthropic/claude-opus-5.5");
+    if (typeof input.model !== "string" || !/^[\w.~/:-]{1,120}$/.test(input.model.trim())) throw new SettingsError("model must be an OpenRouter model ID like openai/gpt-6.1-terra");
     out.model = input.model.trim();
   }
   if (input.groups !== undefined) {

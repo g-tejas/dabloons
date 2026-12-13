@@ -35,19 +35,44 @@ const PERIODS = [
   { label: '1Y', days: 365 },
   { label: 'ALL', days: Number.POSITIVE_INFINITY },
 ] as const;
+export type ChartPeriod = (typeof PERIODS)[number]['label'];
+
+/**
+ * Where a period starts in a list of days (oldest first), as the chart counts
+ * it: the last day before it, whose balance the change is measured from (the
+ * first day when there is none).
+ */
+export function periodBaseline(dates: string[], period: ChartPeriod) {
+  const days = PERIODS.find((item) => item.label === period)?.days ?? Number.POSITIVE_INFINITY;
+  if (!dates.length || !Number.isFinite(days)) return 0;
+  const cutoff = ledgerTimestamp(dates.at(-1)!) - days * 24 * 60 * 60 * 1000;
+  let at = 0;
+  for (let i = 0; i < dates.length && ledgerTimestamp(dates[i]) < cutoff; i += 1) at = i;
+  return at;
+}
 
 export function LedgerChart({
   points,
   preview,
   eyebrow = 'BALANCE',
+  period: shownPeriod,
+  onPeriod,
 }: {
   points: LedgerPoint[];
   preview: boolean;
   eyebrow?: string;
+  /** The period shown, when the screen keeps it (its rows follow it too). */
+  period?: ChartPeriod;
+  onPeriod?: (period: ChartPeriod) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.max(280, windowWidth - 40);
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]['label']>('3M');
+  const [ownPeriod, setOwnPeriod] = useState<ChartPeriod>('3M');
+  const period = shownPeriod ?? ownPeriod;
+  const setPeriod = (next: ChartPeriod) => {
+    setOwnPeriod(next);
+    onPeriod?.(next);
+  };
   const days = PERIODS.find((item) => item.label === period)?.days || Number.POSITIVE_INFINITY;
   const visiblePoints = useMemo(
     () => pointsForPeriod(points, days),

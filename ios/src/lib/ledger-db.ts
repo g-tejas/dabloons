@@ -260,6 +260,30 @@ export async function loadVerifiedDates(db: SQLiteDatabase): Promise<Map<string,
   return new Map(rows.map((row) => [row.account, row.date]));
 }
 
+/** Every asset and liability account's S$ balance per day, up to today. */
+export type AccountHistory = {
+  /** The days, oldest first. */
+  dates: string[];
+  /** Per account, its balance on each day (0 on a day it has none). */
+  values: Map<string, Float64Array>;
+};
+
+export async function loadAccountHistory(db: SQLiteDatabase): Promise<AccountHistory> {
+  const rows = await db.getAllAsync<{ date: string; account: string; amount: number }>(
+    `SELECT date, account, amount FROM balances_daily WHERE date <= date('now', 'localtime') ORDER BY date`,
+  );
+  const dates: string[] = [];
+  for (const row of rows) if (dates.at(-1) !== row.date) dates.push(row.date);
+  const index = new Map(dates.map((date, i) => [date, i]));
+  const values = new Map<string, Float64Array>();
+  for (const row of rows) {
+    let series = values.get(row.account);
+    if (!series) values.set(row.account, (series = new Float64Array(dates.length)));
+    series[index.get(row.date)!] = row.amount;
+  }
+  return { dates, values };
+}
+
 export type BalanceView = 'net-worth' | 'assets' | 'liabilities' | 'investments';
 
 const VIEW_SQL: Record<BalanceView, string> = {

@@ -61,6 +61,7 @@ export default function RootLayout() {
               <Stack.Screen name="preferences" options={{ headerShown: false }} />
               <Stack.Screen name="subscriptions" options={{ headerShown: false }} />
               <Stack.Screen name="subscription" options={{ headerShown: false }} />
+              <Stack.Screen name="investments" options={{ headerShown: false }} />
               <Stack.Screen name="pair" options={{ headerShown: false, presentation: 'modal' }} />
               <Stack.Screen name="connector" options={{ headerShown: false, presentation: 'modal' }} />
               <Stack.Screen name="instructions" options={{ headerShown: false, presentation: 'modal' }} />

@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -16,10 +15,10 @@ import { useDabloons } from '@/state/dabloons';
 import { card, relativeDay, Section } from './ui';
 
 /**
- * The newest transactions, pending ones included and marked: did that
- * purchase land? Each wears its category's colour from the tiles above.
+ * This month's five biggest expenses, pending ones included and marked, each
+ * in its category's colour from the tiles above.
  */
-export function Latest({ transactions }: { transactions: Transaction[] }) {
+export function Biggest({ transactions, month }: { transactions: Transaction[]; month: string }) {
   const { db } = useDabloons();
   const rows = useSpendRows(db);
   const colors = useMemo(() => {
@@ -28,19 +27,20 @@ export function Latest({ transactions }: { transactions: Transaction[] }) {
     return byKey;
   }, [rows]);
   const now = today();
-  const latest = useMemo(
+  const biggest = useMemo(
     () =>
       transactions
-        .filter((t) => t.date <= now)
-        .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq)
+        // A spend's amount is negative (lib/types.ts), so the biggest sorts first.
+        .filter((t) => t.date >= `${month}-01` && t.date <= now && t.amount < 0)
+        .sort((a, b) => a.amount - b.amount)
         .slice(0, 5),
-    [transactions, now],
+    [transactions, month, now],
   );
-  if (!latest.length) return null;
+  if (!biggest.length) return null;
   return (
-    <Section action={{ hint: 'Opens Transactions', label: 'All', onPress: () => router.navigate('/(tabs)/(activity)') }} title="Latest">
+    <Section title="Biggest this month">
       <View style={styles.card}>
-        {latest.map((transaction, index) => (
+        {biggest.map((transaction, index) => (
           <Row colors={colors} key={transaction.id} now={now} transaction={transaction} divider={index > 0} />
         ))}
       </View>

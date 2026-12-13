@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 
-import { AccountName } from '@/components/account-name';
+import { AccountName, HoldForLedgerNames } from '@/components/account-name';
 import { AppColors } from '@/constants/theme';
 import { ApiError, dabloonsApi, type SettingsDoc } from '@/lib/api';
 import { GROUP_KEYS, GROUP_LABELS, type GroupKey, type Settings } from '@/lib/settings';
@@ -224,34 +224,38 @@ export default function PreferencesScreen() {
           <Text style={styles.section}>ACCOUNT GROUPS</Text>
           <View style={styles.card}>
             {GROUP_KEYS.map((key, index) => (
-              <Pressable
-                accessibilityLabel={`${GROUP_LABELS[key].title} accounts`}
-                accessibilityRole="button"
-                key={key}
-                onPress={() => editGroup(key)}
-                style={({ pressed }) => [styles.groupRow, index > 0 && styles.divider, pressed && styles.pressed]}>
-                <View style={styles.groupHead}>
-                  <View style={styles.iconBubble}>
-                    <Ionicons color={AppColors.accent} name={GROUP_LABELS[key].icon as never} size={16} />
-                  </View>
-                  <View style={styles.rowText}>
-                    <Text style={styles.rowTitle}>{GROUP_LABELS[key].title}</Text>
-                    <Text style={styles.rowDetail}>{GROUP_LABELS[key].detail}</Text>
-                  </View>
-                  <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={18} />
-                </View>
-                {settings.groups[key].length ? (
-                  <View style={styles.chips}>
-                    {settings.groups[key].map((account) => (
-                      <View key={account} style={styles.chip}>
-                        <AccountName account={account} color={AppColors.text} style={styles.chipText} />
+              <HoldForLedgerNames key={key}>
+                {(flip) => (
+                  <Pressable
+                    accessibilityLabel={`${GROUP_LABELS[key].title} accounts`}
+                    accessibilityRole="button"
+                    onLongPress={flip}
+                    onPress={() => editGroup(key)}
+                    style={({ pressed }) => [styles.groupRow, index > 0 && styles.divider, pressed && styles.pressed]}>
+                    <View style={styles.groupHead}>
+                      <View style={styles.iconBubble}>
+                        <Ionicons color={AppColors.accent} name={GROUP_LABELS[key].icon as never} size={16} />
                       </View>
-                    ))}
-                  </View>
-                ) : (
-                  <Text style={styles.none}>No accounts</Text>
+                      <View style={styles.rowText}>
+                        <Text style={styles.rowTitle}>{GROUP_LABELS[key].title}</Text>
+                        <Text style={styles.rowDetail}>{GROUP_LABELS[key].detail}</Text>
+                      </View>
+                      <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={18} />
+                    </View>
+                    {settings.groups[key].length ? (
+                      <View style={styles.chips}>
+                        {settings.groups[key].map((account) => (
+                          <View key={account} style={styles.chip}>
+                            <AccountName account={account} color={AppColors.text} style={styles.chipText} />
+                          </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={styles.none}>No accounts</Text>
+                    )}
+                  </Pressable>
                 )}
-              </Pressable>
+              </HoldForLedgerNames>
             ))}
           </View>
           <Text style={styles.footnote}>An account counts with everything under it. Other assets are cash.</Text>
@@ -392,28 +396,33 @@ function AccountPicker({ picker, accounts, onClose }: { picker: Picker; accounts
             const under = !on && covered(item);
             const note = picker.note?.(item);
             return (
-              <Pressable
-                accessibilityLabel={item}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                onPress={() => tap(item)}
-                style={({ pressed }) => [styles.pickRow, { paddingLeft: 16 + Math.max(depth, 0) * 18 }, pressed && styles.pressed]}>
-                <AccountName
-                  account={item}
-                  color={under ? AppColors.textTertiary : AppColors.text}
-                  from={depth > 0 ? item.split(':').slice(0, -1).join(':') : undefined}
-                  numberOfLines={1}
-                  style={styles.pickName}
-                />
-                {note ? <Text style={styles.pickNote}>{note}</Text> : null}
-                {on ? (
-                  <Ionicons color={AppColors.accent} name="checkmark-circle" size={22} />
-                ) : under ? (
-                  <Ionicons color={AppColors.textTertiary} name="checkmark-circle-outline" size={22} />
-                ) : picker.multiple ? (
-                  <Ionicons color={AppColors.border} name="ellipse-outline" size={22} />
-                ) : null}
-              </Pressable>
+              <HoldForLedgerNames>
+                {(flip) => (
+                  <Pressable
+                    accessibilityLabel={item}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onLongPress={flip}
+                    onPress={() => tap(item)}
+                    style={({ pressed }) => [styles.pickRow, { paddingLeft: 16 + Math.max(depth, 0) * 18 }, pressed && styles.pressed]}>
+                    <AccountName
+                      account={item}
+                      color={under ? AppColors.textTertiary : AppColors.text}
+                      from={depth > 0 ? item.split(':').slice(0, -1).join(':') : undefined}
+                      numberOfLines={1}
+                      style={styles.pickName}
+                    />
+                    {note ? <Text style={styles.pickNote}>{note}</Text> : null}
+                    {on ? (
+                      <Ionicons color={AppColors.accent} name="checkmark-circle" size={22} />
+                    ) : under ? (
+                      <Ionicons color={AppColors.textTertiary} name="checkmark-circle-outline" size={22} />
+                    ) : picker.multiple ? (
+                      <Ionicons color={AppColors.border} name="ellipse-outline" size={22} />
+                    ) : null}
+                  </Pressable>
+                )}
+              </HoldForLedgerNames>
             );
           }}
         />

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View } from 'react-native';
 
-import { AccountName } from '@/components/account-name';
+import { AccountName, HoldForLedgerNames } from '@/components/account-name';
 import { AppColors, Numerals } from '@/constants/theme';
 import { useMoney } from '@/lib/privacy';
 import { homeCurrency } from '@/lib/settings';
@@ -72,24 +72,29 @@ export function Crumbs({ focus, onFocus }: { focus: SpendNode; onFocus: (node: S
         return (
           <View key={node.id} style={styles.crumbStep}>
             {i > 0 ? <Text style={styles.crumbArrow}>›</Text> : null}
-            <Pressable
-              accessibilityLabel={node.kind === 'root' ? 'All spending' : node.label}
-              accessibilityRole="button"
-              accessibilityState={{ selected: last }}
-              disabled={last}
-              hitSlop={6}
-              onPress={() => {
-                haptics.back();
-                onFocus(node);
-              }}
-              style={({ pressed }) => [styles.crumb, last && styles.crumbLast, pressed && styles.pressed]}>
-              <NodeName
-                color={last ? AppColors.text : AppColors.textSecondary}
-                faint={AppColors.textTertiary}
-                node={node}
-                style={styles.crumbText}
-              />
-            </Pressable>
+            <HoldForLedgerNames>
+              {(flip) => (
+                <Pressable
+                  accessibilityLabel={node.kind === 'root' ? 'All spending' : node.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: last }}
+                  hitSlop={6}
+                  onLongPress={flip}
+                  onPress={() => {
+                    if (last) return;
+                    haptics.back();
+                    onFocus(node);
+                  }}
+                  style={({ pressed }) => [styles.crumb, last && styles.crumbLast, pressed && styles.pressed]}>
+                  <NodeName
+                    color={last ? AppColors.text : AppColors.textSecondary}
+                    faint={AppColors.textTertiary}
+                    node={node}
+                    style={styles.crumbText}
+                  />
+                </Pressable>
+              )}
+            </HoldForLedgerNames>
           </View>
         );
       })}

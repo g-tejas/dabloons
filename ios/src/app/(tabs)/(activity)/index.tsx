@@ -41,7 +41,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AccountRoute } from '@/components/account-name';
+import { AccountRoute, HoldForLedgerNames } from '@/components/account-name';
 import { TransactionDetail } from '@/components/transaction-detail';
 import { AppColors, Numerals } from '@/constants/theme';
 import { formatMoney, today } from '@/lib/format';
@@ -801,26 +801,30 @@ function DayLevel({
         const { amount, commodity } = transactionValue(transaction);
         const color = transactionColor(transaction, ledger.maxAmount);
         return (
-          <Pressable
-            accessibilityHint="Zooms into this transaction"
-            accessibilityLabel={`${transaction.statement_description}, ${formatMoney(amount, commodity)}`}
-            accessibilityRole="button"
-            key={transaction.id}
-            onPress={() => onSelect({ level: 'entry', id: transaction.id })}
-            style={[styles.dayRow, { backgroundColor: withAlpha(color, 0.3) }]}>
-            <View style={[styles.dayRowAccent, { backgroundColor: color }]} />
-            <View style={styles.dayRowCopy}>
-              <Text numberOfLines={1} style={styles.dayRowTitle}>
-                {transaction.statement_description}
-              </Text>
-              <Text numberOfLines={1} style={styles.dayRowSubtitle}>
-                {transaction.note || <AccountRoute transaction={transaction} />}
-              </Text>
-            </View>
-            <Text numberOfLines={1} style={[styles.dayRowAmount, amount > 0 && styles.positiveText]}>
-              {formatMoney(amount, commodity)}
-            </Text>
-          </Pressable>
+          <HoldForLedgerNames key={transaction.id}>
+            {(flip) => (
+              <Pressable
+                accessibilityHint="Zooms into this transaction"
+                accessibilityLabel={`${transaction.statement_description}, ${formatMoney(amount, commodity)}`}
+                accessibilityRole="button"
+                onLongPress={flip}
+                onPress={() => onSelect({ level: 'entry', id: transaction.id })}
+                style={[styles.dayRow, { backgroundColor: withAlpha(color, 0.3) }]}>
+                <View style={[styles.dayRowAccent, { backgroundColor: color }]} />
+                <View style={styles.dayRowCopy}>
+                  <Text numberOfLines={1} style={styles.dayRowTitle}>
+                    {transaction.statement_description}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.dayRowSubtitle}>
+                    {transaction.note || <AccountRoute transaction={transaction} />}
+                  </Text>
+                </View>
+                <Text numberOfLines={1} style={[styles.dayRowAmount, amount > 0 && styles.positiveText]}>
+                  {formatMoney(amount, commodity)}
+                </Text>
+              </Pressable>
+            )}
+          </HoldForLedgerNames>
         );
       })}
     </ScrollView>

@@ -105,10 +105,8 @@ function Row({ transaction, colors, now, divider }: { transaction: Transaction; 
           {pending ? <Text style={styles.pending}>● To review · </Text> : null}
           {relativeDay(transaction.date, now)}
           {' · '}
-          {named?.emoji ? (
-            named.rest
-          ) : account ? (
-            <AccountName account={account} color={AppColors.textTertiary} from={account.split(':')[0]} />
+          {account ? (
+            <AccountName account={account} color={AppColors.textTertiary} emoji={!named?.emoji} from={account.split(':')[0]} />
           ) : kind === 'income' ? (
             'Income'
           ) : (

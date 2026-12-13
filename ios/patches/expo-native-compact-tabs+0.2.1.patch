@@ -1,5 +1,18 @@
+diff --git a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift
+index ef6b8d7..74c3612 100644
+--- a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift
++++ b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsModule.swift
+@@ -8,6 +8,8 @@ struct ExpoNativeCompactTabItem: Record {
+   @Field var animationFrameUris: [String] = []
+   @Field var animationFrameScales: [Double] = []
+   @Field var accessibilityLabel: String?
++  /// A dot on the icon (UIKit's badge with no text), e.g. something waiting.
++  @Field var badge: Bool = false
+ }
+ 
+ public final class ExpoNativeCompactTabsModule: Module {
 diff --git a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
-index 8427b7f..15ac75a 100644
+index 8427b7f..324a12b 100644
 --- a/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
 +++ b/node_modules/expo-native-compact-tabs/ios/ExpoNativeCompactTabsView.swift
 @@ -64,11 +64,17 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
@@ -70,7 +83,37 @@ index 8427b7f..15ac75a 100644
    /// Pre-26 only: hide the safe area from the standalone `UITabBar`.
    ///
    /// UIKit reserves "lower layout space" wherever the bar overlaps the home
-@@ -171,6 +211,7 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+@@ -135,11 +175,15 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+           next.imageUri != current.imageUri ||
+           next.imageScale != current.imageScale ||
+           next.animationFrameUris != current.animationFrameUris ||
+-          next.animationFrameScales != current.animationFrameScales ||
+-          next.accessibilityLabel != current.accessibilityLabel
++          next.animationFrameScales != current.animationFrameScales
+       }
+ 
+-    guard changed else { return }
++    // A badge or label change alone keeps the items (and their loaded icons).
++    guard changed else {
++      itemDefinitions = definitions
++      applyBadges()
++      return
++    }
+     if isLegacyDragging {
+       cancelLegacySelectionDrag()
+     }
+@@ -156,9 +200,9 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
+         selectedImage: nil
+       )
+       applyItemLayout(item, compact: isCompact)
+-      item.accessibilityLabel = definition.accessibilityLabel ?? definition.label
+       return item
+     }
++    applyBadges()
+ 
+     for (index, definition) in definitions.enumerated() {
+       let uris = definition.animationFrameUris.isEmpty
+@@ -171,9 +215,19 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
      }
  
      applySelectedIndex()
@@ -78,7 +121,19 @@ index 8427b7f..15ac75a 100644
      setNeedsLayout()
    }
  
-@@ -505,8 +546,12 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
++  private func applyBadges() {
++    for (item, definition) in zip(tabBar.items ?? [], itemDefinitions) {
++      item.accessibilityLabel = definition.accessibilityLabel ?? definition.label
++      // An empty badge is UIKit's small dot.
++      let badge: String? = definition.badge ? "" : nil
++      if item.badgeValue != badge { item.badgeValue = badge }
++    }
++  }
++
+   func setSelectedIndex(_ index: Int) {
+     guard selectedIndex != index else { return }
+     if isLegacyDragging {
+@@ -505,8 +559,12 @@ public final class ExpoNativeCompactTabsView: ExpoView, UITabBarDelegate {
  
    private func setImage(_ image: UIImage, forItemAt index: Int) {
      guard let items = tabBar.items, items.indices.contains(index) else { return }

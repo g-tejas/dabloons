@@ -1,5 +1,6 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { router, useSegments } from 'expo-router';
+import { useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { tabBarController } from '@/components/compact-tab-controller';
@@ -9,6 +10,7 @@ import {
 } from '@/components/native-compact-tab-bar';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useDabloons } from '@/state/dabloons';
 
 const TAB_ROUTES = [
   '/(tabs)/(home)',
@@ -56,6 +58,17 @@ export default function AppTabs() {
   const scheme = useColorScheme();
   const colors = Colors[scheme];
   const compact = tabBarController.useCompact();
+  // A dot on Review while anything waits there.
+  const waiting = useDabloons().staged.length;
+  const items = useMemo(
+    () =>
+      TAB_ITEMS.map((item) =>
+        item.key === 'review' && waiting
+          ? { ...item, accessibilityLabel: `Review tab, ${waiting} to review`, badge: true }
+          : item,
+      ),
+    [waiting],
+  );
   const selectedIndex = segmentIndex(segments);
   const routeSegments = segments.map(String);
   const hidesCompactTabBar =
@@ -78,7 +91,7 @@ export default function AppTabs() {
         <NativeCompactTabBar
           compact={compact}
           inactiveTintColor={colors.tabIconUnselected}
-          items={TAB_ITEMS}
+          items={items}
           onTabSelected={({ nativeEvent }) => {
             const nextIndex = nativeEvent.index;
             const key = TAB_ITEMS[nextIndex]?.key;

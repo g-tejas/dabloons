@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 
-import { AccountName } from '@/components/account-name';
+import { AccountName, HoldForLedgerNames } from '@/components/account-name';
 import { tabBarController } from '@/components/compact-tab-controller';
 import { EyeButton } from '@/components/eye-button';
 import { formatPct, InvestmentsChart } from '@/components/finance/investments-chart';
@@ -350,14 +350,19 @@ function AccountRow({
   );
   if (!branch) return content;
   return (
-    <Pressable
-      accessibilityLabel={`${node.name}, ${cash.spoken(balance)}, ${leaves} accounts`}
-      accessibilityRole="button"
-      accessibilityState={{ expanded }}
-      onPress={onToggle}
-      style={({ pressed }) => pressed && styles.pressed}>
-      {content}
-    </Pressable>
+    <HoldForLedgerNames>
+      {(flip) => (
+        <Pressable
+          accessibilityLabel={`${node.name}, ${cash.spoken(balance)}, ${leaves} accounts`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onLongPress={flip}
+          onPress={onToggle}
+          style={({ pressed }) => pressed && styles.pressed}>
+          {content}
+        </Pressable>
+      )}
+    </HoldForLedgerNames>
   );
 }
 

@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } 
 import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AccountRoute } from '@/components/account-name';
+import { AccountRoute, HoldForLedgerNames } from '@/components/account-name';
 import { tabBarController } from '@/components/compact-tab-controller';
 import { AppColors, Numerals } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
@@ -111,30 +111,35 @@ export default function ReviewScreen() {
 function PendingRow({ transaction, first, onPress }: { transaction: Transaction; first: boolean; onPress: () => void }) {
   const amount = transaction.amount;
   return (
-    <Pressable
-      accessibilityHint="Opens the swipe review at this transaction"
-      accessibilityLabel={`${transaction.memo || transaction.payee}${transaction.memo ? `, ${transaction.payee}` : ''}, ${formatMoney(amount)}`}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, !first && styles.rowDivider, pressed && styles.pressed]}>
-      <View style={styles.rowCopy}>
-        <Text numberOfLines={1} style={styles.rowTitle}>
-          {transaction.memo || transaction.payee}
-        </Text>
-        {transaction.memo ? (
-          <Text numberOfLines={1} style={styles.rowMemo}>
-            {transaction.payee}
+    <HoldForLedgerNames>
+      {(flip) => (
+        <Pressable
+          accessibilityHint="Opens the swipe review at this transaction"
+          accessibilityLabel={`${transaction.memo || transaction.payee}${transaction.memo ? `, ${transaction.payee}` : ''}, ${formatMoney(amount)}`}
+          accessibilityRole="button"
+          onLongPress={flip}
+          onPress={onPress}
+          style={({ pressed }) => [styles.row, !first && styles.rowDivider, pressed && styles.pressed]}>
+          <View style={styles.rowCopy}>
+            <Text numberOfLines={1} style={styles.rowTitle}>
+              {transaction.memo || transaction.payee}
+            </Text>
+            {transaction.memo ? (
+              <Text numberOfLines={1} style={styles.rowMemo}>
+                {transaction.payee}
+              </Text>
+            ) : null}
+            <Text numberOfLines={1} style={styles.rowRoute}>
+              <AccountRoute color={AppColors.textSecondary} transaction={transaction} />
+            </Text>
+          </View>
+          <Text style={[styles.rowAmount, amount > 0 && styles.positive]}>
+            {amount > 0 ? '+' : ''}
+            {formatMoney(amount)}
           </Text>
-        ) : null}
-        <Text numberOfLines={1} style={styles.rowRoute}>
-          <AccountRoute color={AppColors.textSecondary} transaction={transaction} />
-        </Text>
-      </View>
-      <Text style={[styles.rowAmount, amount > 0 && styles.positive]}>
-        {amount > 0 ? '+' : ''}
-        {formatMoney(amount)}
-      </Text>
-    </Pressable>
+        </Pressable>
+      )}
+    </HoldForLedgerNames>
   );
 }
 

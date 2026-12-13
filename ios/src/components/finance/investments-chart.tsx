@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 
-import { AccountName } from '@/components/account-name';
+import { AccountName, HoldForLedgerNames } from '@/components/account-name';
 import { AppColors, Numerals } from '@/constants/theme';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useMoney } from '@/lib/privacy';
@@ -188,22 +188,26 @@ export function InvestmentsChart({
           const value = item.values[at];
           const selected = highlight === item.key;
           return (
-            <Pressable
-              accessibilityLabel={`${item.account}, ${mode === 'value' ? cash.spoken(value ?? 0) : formatPct(value)}`}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              key={item.key}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                setHighlight(selected ? null : item.key);
-              }}
-              style={[styles.chip, selected && styles.chipSelected, highlight != null && !selected && styles.chipDim]}>
-              <View style={[styles.dot, { backgroundColor: item.color }]} />
-              <AccountName account={item.account} numberOfLines={1} style={styles.chipName} />
-              <Text style={styles.chipValue}>
-                {mode === 'value' ? cash.money(value ?? 0, homeCurrency(), 0) : formatPct(value)}
-              </Text>
-            </Pressable>
+            <HoldForLedgerNames key={item.key}>
+              {(flip) => (
+                <Pressable
+                  accessibilityLabel={`${item.account}, ${mode === 'value' ? cash.spoken(value ?? 0) : formatPct(value)}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onLongPress={flip}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setHighlight(selected ? null : item.key);
+                  }}
+                  style={[styles.chip, selected && styles.chipSelected, highlight != null && !selected && styles.chipDim]}>
+                  <View style={[styles.dot, { backgroundColor: item.color }]} />
+                  <AccountName account={item.account} numberOfLines={1} style={styles.chipName} />
+                  <Text style={styles.chipValue}>
+                    {mode === 'value' ? cash.money(value ?? 0, homeCurrency(), 0) : formatPct(value)}
+                  </Text>
+                </Pressable>
+              )}
+            </HoldForLedgerNames>
           );
         })}
       </View>

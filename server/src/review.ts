@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Agent } from "./agent.ts";
+import { appPrompt } from "./instructions.ts";
 import { EditError } from "./journal.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
@@ -30,9 +31,11 @@ export async function commentOnTransaction(agent: Agent, ledger: Ledger, id: str
   const entry = [lines[row.source_line - 1]];
   for (let i = row.source_line; i < lines.length && /^\s+\S/.test(lines[i]); i++) entry.push(lines[i]);
 
-  const run = await agent.startTask(TASK.replace("{where}", `${row.source_file}:${row.source_line}`)
-    .replace("{entry}", entry.join("\n"))
-    .replace("{comment}", comment.trim()));
+  const run = await agent.startTask(appPrompt("Transaction review", {
+    where: `${row.source_file}:${row.source_line}`,
+    entry: entry.join("\n"),
+    comment: comment.trim(),
+  }));
   log.info(`review comment on ${row.source_file}:${row.source_line} → agent run ${run}`);
   void agent
     .finishTask(run)
@@ -44,15 +47,3 @@ export async function commentOnTransaction(agent: Agent, ledger: Ledger, id: str
     .catch((error) => log.warn(`review comment run ${run}: ${error}`));
   return run;
 }
-
-const TASK = `The user left a comment on a pending transaction while reviewing it in the app. This is a background run, not a chat: nobody reads your reply, so act on it yourself, following your instructions as always.
-
-The transaction ({where}):
-\`\`\`journal
-{entry}
-\`\`\`
-
-The user's comment:
-{comment}
-
-Do what the comment asks for this transaction (usually fixing its description, comment, account, amount or tags; look things up in the journal or email if needed). It stays pending (\`!\`). If the comment cannot be carried out or needs an answer from the user, tell them briefly with notify. End with one line on what you changed.`;

@@ -39,7 +39,7 @@ thing that writes them. It does five things:
    directory. It edits the journals directly; transactions it adds or edits land as
    pending (`!`) until you confirm them in the app. The app's AI tab is one chat with it.
    Conversations are durable: a run survives a restart or a dropped request.
-   Its instructions are one markdown file in your dabloons home,
+   Your personal instructions live in a Markdown file in your dabloons home,
    `~/.dabloons/agent.md` (below). The first start copies `agent.example.md`:
    the general rules (conventions, pending `!`, reconciling, amortizing), then
    your own under "This ledger" (accounts, payees, habits) and the agent's work
@@ -75,7 +75,8 @@ The server never touches git; committing the journals is up to your ledger repo
   - `src/journal.ts` — edits without AI (confirming a pending transaction).
   - `src/push.ts` — APNs.
   - `src/main.ts` — HTTP routes, auth, startup.
-- `agent.example.md` — the template for the agent's instructions (copied to `~/.dabloons/agent.md`).
+- `server/agent.md` — the app's system prompts, including notification guidance and transaction review. The server reads the relevant `##` sections on each run; edits take effect without a restart. Keep personal rules and memory out of this file.
+- `agent.example.md` — the template for your personal instructions (copied to `~/.dabloons/agent.md`).
 - `ios/` — the Expo/React Native app.
 - `deploy/` — running it as a rootless Podman quadlet (see `deploy/README.md`).
 - `dabloons` — the command (`serve`, `pair`, `devices`, `revoke`, `init`).

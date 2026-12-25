@@ -31,6 +31,8 @@ Volume=%h/ledger:/ledger
 # edits agent.md and writes connectors.
 Volume=%h/.dabloons:/var/lib/dabloons
 Environment=DABLOONS_HOME=/var/lib/dabloons
+# Optional: use the bundled pending and assertion guards instead of the home's hooks.
+# Environment=DABLOONS_HOOKS_DIR=/dabloons/server/hooks
 # Its credentials/: owned by root inside the container, so the agent (your
 # user) cannot read them. :U hands the directory to that root.
 Volume=%h/.dabloons/credentials:/var/lib/dabloons/credentials:U

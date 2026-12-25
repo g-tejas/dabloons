@@ -43,7 +43,7 @@ type Posting = {
   pstatus: string;
   ptags: [string, string][];
 };
-type SourcePos = { sourceName: string; sourceLine: number };
+type SourcePos = { sourceName: string; sourceLine: number; sourceColumn: number };
 export type Txn = {
   tindex: number;
   tdate: string;

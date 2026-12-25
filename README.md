@@ -265,23 +265,20 @@ thread membership lives with chats in `data/agent.sqlite`.
 
 ## Hooks
 
-Two optional safeguards ship in `server/hooks/`. To enable both, start the
-server from the repository root with `./dabloons serve --ledger ~/ledger --hooks ./server/hooks`.
-To enable one or combine them with custom hooks, copy `_transactions.ts` and
-the desired hook files into your existing hooks directory. Neither is enabled
-by default.
+The optional `server/hooks/edits.ts` hook provides two safeguards. Copy it into
+your hooks directory or start the server with `--hooks ./server/hooks`.
 
-- `pending.ts` rejects new or changed transactions unless they are marked `!`.
+- It rejects new or changed transactions unless they are marked `!`.
   This includes comment edits and duplicate entries. Unchanged history is
   allowed, and confirming a transaction in Review still works.
-- `protect-assertions.ts` requires approval before the agent changes or removes
+- It requires approval before the agent changes or removes
   a transaction containing a balance assertion, or moves it across an unchanged
   transaction. Adding lines above it is fine. Review the proposed change and
   reply in the same chat with the exact `approve assertion <code>` requested.
   Changing the proposed file or its starting contents requires fresh approval.
   Approval does not override the pending rule or hledger validation.
 
-Both use `checkEdit`, not a retrospective check of existing journals. The
+These checks run only on staged agent edits, not on existing history. The
 hooks directory defaults to `~/.dabloons/hooks/` (`--hooks DIR` or
 `DABLOONS_HOOKS_DIR`). Hooks run **inside the server with its full privileges**.
 Keep the directory operator-controlled, preferably mounted read-only. Files

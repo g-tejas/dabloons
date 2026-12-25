@@ -127,6 +127,7 @@ const ibkr: Connector<IbkrRow, Cursor, Config> = {
 
   // IBKR updates the report once a day after the close; a few looks a day are plenty.
   everyMinutes: 6 * 60,
+  manualRefresh: true,
 
   async fetch(config, cursor, ctx) {
     const report = await flexReport(config);

@@ -54,9 +54,9 @@ dabloons pair
 ```
 
 Then set the AI agent's key and the connectors' credentials in the app
-(Settings → Connectors). To bind extra files into the container (a `fastmail`
-CLI for the agent, a directory for `DABLOONS_PUBLISH_SQLITE`), add `Volume=`
-lines to your copy of the quadlet.
+(Settings → Connectors). Fastmail uses JMAP directly; no CLI mount is needed.
+The image includes `pdftotext` for PDF attachments. To bind extra files into
+the container, add `Volume=` lines to your copy of the quadlet.
 
 ## Updating
 

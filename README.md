@@ -315,6 +315,14 @@ reads it before writing one); the agent tests a connector with
 `connector_test` (a dry run) and sees all of them with `connectors_status`.
 State: `~/.dabloons/data/connectors/<name>/`.
 
+The bundled Fastmail connector provides `fastmail_search`, `fastmail_get`,
+`fastmail_thread` and `fastmail_attachment` over read-only JMAP. Lookups don't
+mark messages read or advance sync. Text and PDF attachments up to 10 MB are
+supported; for PDFs, non-container installs need `pdftotext` on `PATH`.
+Interactive Brokers offers a refresh icon in Settings for an immediate Flex sync.
+For existing installations, merge the changes from `server/connectors/` into
+your connector copies to keep any custom instructions.
+
 ## Credentials
 
 Set in the app (Settings → Connectors), stored in `<credentials>/credentials.json`

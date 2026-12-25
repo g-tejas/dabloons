@@ -64,6 +64,7 @@ export type ServeOptions = {
   /** Kept apart from what the agent can read; see credentials.ts. */
   credentialsDir: string;
   connectorsDir: string;
+  hooksDir: string;
   hledger?: string;
   /** Also write each build here (for Grafana). */
   publish?: string;
@@ -77,7 +78,7 @@ export async function serve(options: ServeOptions): Promise<void> {
   const devices = new DeviceRegistry(`${dataDir}/devices.json`);
   const notifier = new Notifier(devices);
   const credentials = new CredentialStore(options.credentialsDir);
-  const ledger = new Ledger(options.journal, { hledger: options.hledger, publish: options.publish });
+  const ledger = new Ledger(options.journal, { hledger: options.hledger, publish: options.publish, hooksDir: options.hooksDir });
   dropPrivileges();
   useSettings(options.cfg);
   if (useInstructions(options.agentMd)) log.info(`Started the agent's instructions at ${options.agentMd} from agent.example.md`);

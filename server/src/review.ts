@@ -55,4 +55,4 @@ The transaction ({where}):
 The user's comment:
 {comment}
 
-Do what the comment asks for this transaction (usually fixing its description, comment, account, amount or tags; look things up in the journal or email if needed). It stays pending (\`!\`). If the comment cannot be carried out or needs an answer from the user, tell them briefly with notify. Run \`hledger -f .hledger.journal check\` after editing. End with one line on what you changed.`;
+Do what the comment asks for this transaction (usually fixing its description, comment, account, amount or tags; look things up in the journal or email if needed). It stays pending (\`!\`). If the comment cannot be carried out or needs an answer from the user, tell them briefly with notify. End with one line on what you changed.`;

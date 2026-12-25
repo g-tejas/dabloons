@@ -25,6 +25,7 @@ import { type Attachment, parseAttachmentNote } from "./attachments.ts";
 import type { CredentialStore } from "./credentials.ts";
 import { instructionsPath, readInstructions } from "./instructions.ts";
 import { withFileLock } from "./journal-lock.ts";
+import { changeJournal } from "./ledger/change.ts";
 import type { Ledger } from "./ledger/ledger.ts";
 import { log } from "./log.ts";
 import type { Notifier } from "./push.ts";
@@ -45,9 +46,7 @@ export type ChatSession = {
 const PREAMBLE = `You are the ledger agent for a personal hledger ledger. Your working directory is the git checkout that holds it; the hledger journals there are the single source of truth, and you have full access to them and a full shell.
 
 - Follow the ledger instructions below; that file (its path is given with them) is also your memory between runs. When the user gives you a lasting rule or preference ("from now on…", what a payee or account is for), add it under This ledger, short and in their words. Keep what is in progress (expected payments, receipts waiting for their bank alert, questions for the user) under Open items, and remove an item as soon as it is closed.
-- Transactions you add or edit are pending: mark them \`!\` (e.g. \`2026-11-29 ! Payee | note\`) so the user reviews them in the app, unless the user explicitly asks for them confirmed. Never remove a \`!\` unless the user explicitly tells you to. You may edit or remove any transaction when asked.
-- Change journal files only with the edit and write tools, never from the shell (sed, scripts): those take the file's lock, so your edits never clash with the app's or the connectors'.
-- After every change run \`hledger -f .hledger.journal check\` and fix what it reports. Never leave the journal failing.
+- Mark new and edited transactions pending (\`!\`). Change journals only with edit/write, never from the shell. Invalid changes are rejected before saving; correct the reported error and retry. Never change the validation hooks.
 - Journal changes are committed and pushed automatically within a minute; do not commit or push yourself.
 - The user can attach photos and files to a message (a receipt, a statement). Each comes as an \`[attachment …]\` line with its path (saved outside the ledger; never copy it into the checkout); photos also come as images. Read the rest with your tools (pdftotext for a PDF).
 - Use query_ledger for numbers (balances, spending, history) and notify to reach the user's phone, for example when they asked to be told or when something needs their attention.
@@ -173,7 +172,7 @@ export class Agent {
         return { output: [{ type: "text", text: delivered ? `Delivered to ${delivered} device(s).` : "No device received it." }] };
       },
     });
-    // The agent's file edits take the same per-file lock as the server's own writes (journal-lock.ts).
+    // Only actual app messages can authorise an edit, never a connector job or a tool result.
     const lockedWrites = (CodingTools.tools ?? [])
       .filter((tool) => tool.name === "edit" || tool.name === "write")
       .map((tool) =>
@@ -183,15 +182,19 @@ export class Agent {
             const path = (args as { path?: unknown }).path;
             if (typeof path !== "string") return base.execute(args, api, ctx);
             const file = resolve(ledger.root, path);
-            return withFileLock(file, async () => {
-              const result = await base.execute(args, api, ctx);
-              if (!file.endsWith(".journal") || "kind" in result) return result;
-              // The same checks the build runs, so a mistake is fixed now, not found
-              // when the ledger stops updating.
-              const problem = await ledger.check();
-              if (!problem) return result;
-              const text = `The ledger no longer passes its checks, so the app will not update until it does. Fix this before anything else:\n${problem.replaceAll(`${ledger.root}/`, "")}`;
-              return { ...result, output: [...(result.output ?? []), { type: "text" as const, text }] };
+            if (ledger.hooksDir && file.startsWith(`${ledger.hooksDir}/`)) throw new Error("Hooks are operator-managed");
+            if (!file.endsWith(".journal")) return withFileLock(file, () => base.execute(args, api, ctx));
+            return changeJournal(ledger, file, async (candidate) => {
+              const result = await base.execute({ ...(args as object), path: candidate }, api, ctx);
+              if ("kind" in result) throw new Error("Journal edit did not complete");
+              return { ...result, output: [{ type: "text" as const, text: `Updated ${path}` }] };
+            }, async () => {
+              if (String(api.conversationId) !== agent.#chatId) return undefined;
+              const chat = await harness.conversation(api.conversationId, context);
+              if (!chat) return undefined;
+              const entries = await chat.entries({ order: "descending" }, 100, undefined, context);
+              const message = entries.items.find((entry) => entry.kind === "pi.user")?.model?.[0];
+              return message ? userContent(message.content).text : undefined;
             });
           },
         })),
@@ -225,9 +228,9 @@ export class Agent {
       },
       context,
     );
+    const agent = new Agent(harness, registry, join(dataDir, "chat.json"), credentials, ledger.root);
     harness.resume(); // finish runs a previous process left unfinished
-
-    return new Agent(harness, registry, join(dataDir, "chat.json"), credentials, ledger.root);
+    return agent;
   }
 
   /** The one chat's conversation, created on first use. */

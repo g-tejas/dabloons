@@ -113,6 +113,37 @@ types are ignored, so either side can add messages.
 Every change goes to every connected device. The app keeps confirms until they
 are answered and sends them again after a reconnect.
 
+## Hooks
+
+Place trusted `.ts` modules in `~/.dabloons/hooks/` (`--hooks DIR` or
+`DABLOONS_HOOKS_DIR`). No hooks ship with dabloons. They run **inside the
+server with its full privileges**. Keep this directory operator-controlled,
+preferably mounted read-only. Files starting with `.` or `_` and `.d.ts`
+files are ignored. Top-level modules reload when their content changes.
+
+```ts
+export function check(ledger) {
+  // Throw an Error to reject the ledger. The message is shown to the agent.
+}
+```
+
+Each named export is optional and may be async:
+
+- `check(ledger)` runs after hledger on builds, staged writes and
+  `dabloons check --ledger PATH`. `ledger` contains `journal`, declared
+  `accounts`, parsed hledger `transactions` and `files` (a Map of relative
+  paths to source text). Read the supplied data, not the live checkout.
+- `checkEdit(ledger, edit)` additionally runs for agent edits. `edit.file` is
+  relative, `edit.before` is the previous ledger, and `await edit.userMessage()`
+  returns the latest direct app input, if any.
+- `afterBuild(snapshot)` runs after a successful rebuild. Errors are logged
+  and do not undo publication. Types are in `server/src/ledger/hooks.ts`.
+
+Agent edit/write tools, confirmations and connector prices validate a private
+copy before replacing a journal. Use relative includes inside the ledger root.
+Direct filesystem or shell edits bypass staging and edit-specific hooks; the
+watcher still checks the resulting ledger before publishing it.
+
 ## Connectors
 
 One file per connector in `~/.dabloons/connectors/` (the file name is its
@@ -178,6 +209,7 @@ Everything of yours that is not the ledger lives in one home directory, like
 ├─ settings.json  currency, groups, names, model, connectors on  --cfg, DABLOONS_CFG
 ├─ agent.md       the agent's instructions and memory   --agent-md, DABLOONS_AGENT_MD
 ├─ connectors/    every connector, one .ts file each     --connectors, DABLOONS_CONNECTORS_DIR
+├─ hooks/         trusted TypeScript hooks                --hooks, DABLOONS_HOOKS_DIR
 ├─ data/          conversations, devices, connector state  --data, DABLOONS_DATA_DIR
 └─ credentials/   keys set in the app                    DABLOONS_CREDENTIALS_DIR
 ```

@@ -17,6 +17,8 @@ import { dirname, relative, isAbsolute, basename } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { log } from "../log.ts";
+import { LedgerError, runHooks, type AgentEdit, type HookLedger } from "./hooks.ts";
+export { LedgerError } from "./hooks.ts";
 import { accountGroup as groupOf, DEFAULTS, type Settings } from "../settings.ts";
 
 export const SCHEMA_VERSION = "4";
@@ -24,7 +26,6 @@ export const SCHEMA_VERSION = "4";
 let settings: Settings = DEFAULTS;
 /** The home currency: every value is in it. */
 let home = DEFAULTS.currency;
-export class LedgerError extends Error {}
 
 // --- hledger JSON ------------------------------------------------------------
 
@@ -42,7 +43,7 @@ type Posting = {
   ptags: [string, string][];
 };
 type SourcePos = { sourceName: string; sourceLine: number };
-type Txn = {
+export type Txn = {
   tindex: number;
   tdate: string;
   tstatus: string;
@@ -204,9 +205,9 @@ function sourceBlock(t: Txn, texts: Map<string, string[]>, root: string): [strin
 
 type Row = (string | number | null)[];
 
-function exportLedger(valuedJson: string, rawJson: string, root: string) {
+function exportLedger(valuedJson: string, rawTransactions: Txn[], root: string) {
   const data: Txn[] = JSON.parse(valuedJson);
-  const raw = new Map<number, Txn>((JSON.parse(rawJson) as Txn[]).map((t) => [t.tindex, t]));
+  const raw = new Map<number, Txn>(rawTransactions.map((t) => [t.tindex, t]));
   const postings: Row[] = [];
   const transactions: Row[] = [];
   const txnPostings: Row[] = [];
@@ -492,6 +493,17 @@ export function hledger(bin: string, journal: string, args: string[]): Promise<s
   });
 }
 
+export async function hookLedger(bin: string, journal: string, raw?: Txn[], declared?: string): Promise<HookLedger> {
+  const [transactions, accounts, paths] = await Promise.all([
+    raw ?? hledger(bin, journal, ["print", "-O", "json"]).then((text) => JSON.parse(text) as Txn[]),
+    declared ?? hledger(bin, journal, ["accounts", "--declared"]),
+    hledger(bin, journal, ["files"]),
+  ]);
+  const files = new Map<string, string>();
+  for (const path of paths.split("\n").filter(Boolean)) files.set(relative(dirname(journal), path), readFileSync(path, "utf8"));
+  return { journal, accounts: accounts.split("\n").filter(Boolean), transactions, files };
+}
+
 /**
  * `hledger check`, as strict as the journal asks for: declaring accounts opts
  * it into strict mode (-s: accounts, commodities and conversions must all be
@@ -499,9 +511,20 @@ export function hledger(bin: string, journal: string, args: string[]): Promise<s
  * the basic checks (it parses, balances and its assertions hold). Throws a
  * LedgerError with hledger's message (file:line) on the first failure.
  */
-export async function checkLedger(bin: string, journal: string): Promise<void> {
+export async function checkLedger(bin: string, journal: string, hooks: string[] = [],
+  { edit, raw, changed }: { edit?: AgentEdit; raw?: Txn[]; changed?: string } = {}): Promise<void> {
   const [accounts, tags] = await Promise.all([hledger(bin, journal, ["accounts", "--declared"]), hledger(bin, journal, ["tags", "--declared"])]);
   await hledger(bin, journal, ["check", ...(accounts.trim() ? ["-s"] : []), ...(tags.trim() ? ["tags"] : [])]);
+  if (!hooks.length && !changed) return;
+  const ledger = await hookLedger(bin, journal, raw, accounts);
+  if (changed && !ledger.files.has(changed)) throw new LedgerError(`${changed} is not included in this ledger`);
+  if (changed && [...ledger.files.keys()].some((file) => file.startsWith("../"))) {
+    throw new LedgerError("Staged edits require relative includes within the ledger directory");
+  }
+  await runHooks(hooks, async (hook) => {
+    await hook.check?.(ledger);
+    if (edit) await hook.checkEdit?.(ledger, edit);
+  });
 }
 
 function localDate(offsetDays = 0): string {
@@ -511,22 +534,23 @@ function localDate(offsetDays = 0): string {
 }
 
 /** The whole read model of `journal` as SQLite bytes; `version` goes in meta. */
-export async function build(journal: string, version: string, bin = "hledger", using: Settings = DEFAULTS): Promise<Uint8Array> {
+export async function build(journal: string, version: string, bin = "hledger", using: Settings = DEFAULTS, hooks: string[] = []): Promise<Uint8Array> {
   settings = using;
   home = using.currency;
   const tomorrow = localDate(1);
   const run = (args: string[]) => hledger(bin, journal, args);
-  const [, valued, rawJson, balancesCsv, accountsValued, accountsNative, declared, pricesText] = await Promise.all([
-    checkLedger(bin, journal),
+  const raw = run(["print", "-O", "json"]).then((text) => JSON.parse(text) as Txn[]);
+  const [, valued, rawTransactions, balancesCsv, accountsValued, accountsNative, declared, pricesText] = await Promise.all([
+    raw.then((txns) => checkLedger(bin, journal, hooks, { raw: txns })),
     run(["print", "-B", `--value=then,${home}`, "--infer-market-prices", "-O", "json"]),
-    run(["print", "-O", "json"]),
+    raw,
     run(["bal", "assets", "liabilities", "-D", "--historical", `--value=end,${home}`, "--infer-market-prices", "-O", "csv", "--layout=tidy"]),
     run(["bal", "-e", tomorrow, `--value=end,${home}`, "--infer-market-prices", "-O", "csv", "--layout=tidy", "--empty"]),
     run(["bal", "-e", tomorrow, "-O", "csv", "--layout=tidy"]),
     run(["accounts"]),
     run(["prices", "--infer-market-prices"]),
   ]);
-  const { postings, transactions, txnPostings } = exportLedger(valued, rawJson, dirname(journal));
+  const { postings, transactions, txnPostings } = exportLedger(valued, rawTransactions, dirname(journal));
   // Subscriptions: every expected charge of the periodic rules, from the first
   // transaction to a year ahead (-I: the generated charges would break assertions).
   const first = transactions.reduce<string>((min, row) => (min && min <= String(row[1]) ? min : String(row[1])), "");

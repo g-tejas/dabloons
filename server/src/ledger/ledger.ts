@@ -17,6 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { log } from "../log.ts";
 import { build, checkLedger, hledger, LedgerError } from "./build.ts";
+import { hookFiles, runHooks } from "./hooks.ts";
 import { readSettings, settingsPath } from "../settings.ts";
 
 export class Snapshot {
@@ -72,6 +73,7 @@ export class Ledger {
   readonly journal: string;
   readonly bin: string;
   readonly publish: string | undefined;
+  readonly hooksDir: string | undefined;
   error: string | null = null;
   #files: string[] = [];
   #journalFiles: string[] = [];
@@ -82,7 +84,8 @@ export class Ledger {
   #listeners = new Set<(previous: Snapshot | null, next: Snapshot) => void>();
   #errorListeners = new Set<(error: string | null) => void>();
 
-  constructor(journal: string, options: { hledger?: string; publish?: string } = {}) {
+  constructor(journal: string, options: { hledger?: string; publish?: string; hooksDir?: string } = {}) {
+    this.hooksDir = options.hooksDir;
     this.journal = journal;
     this.bin = options.hledger ?? "hledger";
     this.publish = options.publish;
@@ -91,6 +94,7 @@ export class Ledger {
   static fromEnv(): Ledger {
     return new Ledger(process.env.DABLOONS_JOURNAL ?? "/ledger/.hledger.journal", {
       hledger: process.env.DABLOONS_HLEDGER,
+      hooksDir: process.env.DABLOONS_HOOKS_DIR,
       publish: process.env.DABLOONS_PUBLISH_SQLITE || undefined,
     });
   }
@@ -102,7 +106,7 @@ export class Ledger {
   /** The build's checks on the journal as it is now: hledger's message for the first failure, or null. */
   async check(): Promise<string | null> {
     try {
-      await checkLedger(this.bin, this.journal);
+      await checkLedger(this.bin, this.journal, hookFiles(this.hooksDir));
       return null;
     } catch (error) {
       if (error instanceof LedgerError) return error.message;
@@ -145,7 +149,7 @@ export class Ledger {
 
   #statStamp(files: string[]): Stamp {
     // Directories too, so a new month file matched by an include glob counts.
-    const paths = [...new Set([...files, ...files.map((f) => dirname(f))])].sort();
+    const paths = [...new Set([...files, ...files.map((f) => dirname(f)), ...(this.hooksDir ? [this.hooksDir] : [])])].sort();
     // And the day: what is due (subscriptions) changes with it.
     return `${today()}\n` + paths
       .map((path) => {
@@ -192,7 +196,8 @@ export class Ledger {
   async #refresh(): Promise<Snapshot | null> {
     if (this.#snapshot && this.#files.length && this.#statStamp(this.#files) === this.#stamp) return this.#snapshot;
     // The settings file counts as one of the files: groups and the currency shape the build.
-    const files = [...(await this.#listFiles()), ...(settingsPath() ? [settingsPath()] : [])];
+    const hooks = hookFiles(this.hooksDir);
+    const files = [...(await this.#listFiles()), ...(settingsPath() ? [settingsPath()] : []), ...hooks];
     const stamp = this.#statStamp(files);
     const version = this.#contentVersion(files);
     this.#files = files;
@@ -201,7 +206,7 @@ export class Ledger {
     const started = performance.now();
     let snapshot: Snapshot;
     try {
-      snapshot = new Snapshot(await build(this.journal, version, this.bin, readSettings()));
+      snapshot = new Snapshot(await build(this.journal, version, this.bin, readSettings(), hooks));
     } catch (error) {
       if (!(error instanceof LedgerError)) throw error;
       if (this.error !== error.message) log.warn(`ledger ${version} does not build; keeping the previous one: ${error.message}`);
@@ -218,6 +223,7 @@ export class Ledger {
         `(${snapshot.data.length >> 10} KiB, ${snapshot.pending.size} pending)`,
     );
     this.#writePublish(snapshot);
+    void runHooks(hooks, async (hook) => hook.afterBuild?.(snapshot)).catch((error) => log.warn(`afterBuild: ${error}`));
     for (const listener of this.#listeners) {
       try {
         listener(previous, snapshot);

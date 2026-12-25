@@ -8,11 +8,11 @@
  * rewritten. A missing month file is started when its year file exists (it
  * includes the year's month files by a glob).
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ConnectorContext } from "./connectors.ts";
-import { withFileLock } from "./journal-lock.ts";
+import { changeJournal } from "./ledger/change.ts";
 import { hledger } from "./ledger/build.ts";
 
 export type Price = {
@@ -51,10 +51,9 @@ export async function appendPrices(ctx: ConnectorContext, prices: Price[]): Prom
       ctx.log.warn(`no ${file.slice(0, 4)}.journal in the ledger; skipped ${list.length} price(s) for ${file}`);
       continue;
     }
-    await withFileLock(path, () => {
-      const before = existsSync(path) ? readFileSync(path, "utf8") : "";
-      writeFileSync(`${path}.tmp`, insertPrices(before, list));
-      renameSync(`${path}.tmp`, path);
+    await changeJournal(ctx.ledger, path, (candidate) => {
+      const before = existsSync(candidate) ? readFileSync(candidate, "utf8") : "";
+      writeFileSync(candidate, insertPrices(before, list));
     });
     written += list.length;
     const dates = list.map((p) => p.date).sort();

@@ -12,6 +12,7 @@
  *   settings.json  your settings: currency, account groups, names (--cfg, DABLOONS_CFG)
  *   agent.md       the agent's instructions and memory (--agent-md, DABLOONS_AGENT_MD)
  *   connectors/    every connector, one .ts file each (--connectors, DABLOONS_CONNECTORS_DIR)
+ *   hooks/         trusted TypeScript hooks (--hooks, DABLOONS_HOOKS_DIR)
  *   data/          conversations, paired devices, connector state (--data, DABLOONS_DATA_DIR)
  *   credentials/   keys set in the app (DABLOONS_CREDENTIALS_DIR)
  *
@@ -45,6 +46,7 @@ const { positionals, values } = parseArgs({
     "agent-md": { type: "string" },
     cfg: { type: "string" },
     connectors: { type: "string" },
+    hooks: { type: "string" },
     data: { type: "string" },
     name: { type: "string" },
     help: { type: "boolean", short: "h" },
@@ -60,17 +62,19 @@ function expand(path: string): string {
 
 const home = expand(values.home ?? env.DABLOONS_HOME ?? "~/.dabloons");
 const dataDir = expand(values.data ?? env.DABLOONS_DATA_DIR ?? join(home, "data"));
+const hooksDir = expand(values.hooks ?? env.DABLOONS_HOOKS_DIR ?? join(home, "hooks"));
 const url = (values.url ?? env.DABLOONS_PUBLIC_URL)?.replace(/\/+$/, "") || undefined;
 const devices = () => new DeviceRegistry(join(dataDir, "devices.json"));
 
 const USAGE = `dabloons serve --ledger PATH [--home DIR] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME]
+dabloons check --ledger PATH [--hooks DIR]   validate without publishing
 dabloons pair [--url URL]      pair another phone (QR code + one-time code)
 dabloons devices               paired phones
 dabloons revoke <id|name>      unpair a phone
 dabloons init DIR              start an empty ledger in DIR
 
-Your files (settings.json, agent.md, connectors/, data/, credentials/) live in
---home, default ~/.dabloons (DABLOONS_HOME); --cfg, --agent-md, --connectors
+Your files (settings.json, agent.md, connectors/, hooks/, data/, credentials/) live in
+--home, default ~/.dabloons (DABLOONS_HOME); --cfg, --agent-md, --connectors, --hooks
 and --data move one of them elsewhere.`;
 
 const ago = (iso: string | null) => {
@@ -87,6 +91,17 @@ function journalPath(path: string): string {
 }
 
 switch (command) {
+  case "check": {
+    const path = values.ledger ?? env.DABLOONS_JOURNAL;
+    if (!path) throw new Error("dabloons check needs --ledger PATH");
+    const { Ledger } = await import("./ledger/ledger.ts");
+    const error = await new Ledger(journalPath(path), { hledger: env.DABLOONS_HLEDGER, hooksDir }).check();
+    if (error) {
+      console.error(error);
+      process.exitCode = 1;
+    }
+    break;
+  }
   case "serve": {
     const ledger = values.ledger ?? env.DABLOONS_JOURNAL;
     if (!ledger) {
@@ -109,6 +124,7 @@ switch (command) {
       cfg: expand(values.cfg ?? env.DABLOONS_CFG ?? join(home, "settings.json")),
       dataDir,
       credentialsDir: expand(env.DABLOONS_CREDENTIALS_DIR ?? join(home, "credentials")),
+      hooksDir,
       connectorsDir: expand(values.connectors ?? env.DABLOONS_CONNECTORS_DIR ?? join(home, "connectors")),
       hledger: env.DABLOONS_HLEDGER,
       publish: env.DABLOONS_PUBLISH_SQLITE || undefined,

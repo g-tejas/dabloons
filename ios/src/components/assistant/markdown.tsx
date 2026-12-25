@@ -4,20 +4,21 @@ import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { Linking, ScrollView, type StyleProp, StyleSheet, Text, TextInput, type TextStyle, View } from 'react-native';
 
 import { HtmlChart, HtmlChartPlaceholder } from '@/components/assistant/html-chart';
+import { InteractiveReply, type SendReply } from '@/components/assistant/interactive-reply';
 import { AppColors, Numerals } from '@/constants/theme';
 
 /**
  * The markdown the agent writes in chat, parsed by `marked` and drawn with
  * native views: paragraphs, headings, lists (nested, numbered, tasks),
  * quotes, code, tables, rules, and inline bold, italic, strikethrough, code
- * and links. A fenced `html` block is rendered (the agent's charts).
+ * and links. `html` is a chart; only the current answer can offer a `ui` reply.
  */
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, onReply }: { text: string; onReply?: SendReply }) {
   const tokens = useMemo(() => lexer(text.replace(/\r/g, '')), [text]);
-  return <View style={styles.root}>{tokens.map(renderBlock)}</View>;
+  return <View style={styles.root}>{tokens.map((token, i) => renderBlock(token, i, onReply))}</View>;
 }
 
-function renderBlock(token: Token, key: number): ReactNode {
+function renderBlock(token: Token, key: number, onReply?: SendReply): ReactNode {
   switch (token.type) {
     case 'space':
     case 'def':
@@ -37,14 +38,21 @@ function renderBlock(token: Token, key: number): ReactNode {
     case 'blockquote':
       return (
         <View key={key} style={styles.quote}>
-          {(token.tokens ?? []).map(renderBlock)}
+          {(token.tokens ?? []).map((child, i) => renderBlock(child, i, onReply))}
         </View>
       );
     case 'list':
-      return <List key={key} token={token as Tokens.List} />;
+      return <List key={key} onReply={onReply} token={token as Tokens.List} />;
     case 'table':
       return <Table key={key} token={token as Tokens.Table} />;
     case 'code':
+      if (token.lang?.trim().toLowerCase() === 'ui') {
+        if (!onReply) return null;
+        if (!closedFence(token.raw) || !token.text.trim()) {
+          return <Text key={key} style={styles.text}>Reply in the chat instead.</Text>;
+        }
+        return <InteractiveReply html={token.text} key={key} onReply={onReply} />;
+      }
       if (token.lang?.trim().toLowerCase() === 'html') {
         return closedFence(token.raw) ? <HtmlChart html={token.text} key={key} /> : <HtmlChartPlaceholder key={key} />;
       }
@@ -104,7 +112,7 @@ function closedFence(raw: string) {
   return lines.length > 1 && /^\s*(`{3,}|~{3,})\s*$/.test(lines[lines.length - 1]);
 }
 
-function List({ token }: { token: Tokens.List }) {
+function List({ token, onReply }: { token: Tokens.List; onReply?: SendReply }) {
   const start = typeof token.start === 'number' ? token.start : 1;
   return (
     <View style={styles.list}>
@@ -121,7 +129,7 @@ function List({ token }: { token: Tokens.List }) {
             <Text style={[styles.text, styles.marker, token.ordered && styles.number]}>{token.ordered ? `${start + i}.` : '•'}</Text>
           )}
           <View style={[styles.itemBody, item.loose && styles.itemLoose]}>
-            {item.tokens.filter((child) => child.type !== 'checkbox').map(renderBlock)}
+            {item.tokens.filter((child) => child.type !== 'checkbox').map((child, index) => renderBlock(child, index, onReply))}
           </View>
         </View>
       ))}

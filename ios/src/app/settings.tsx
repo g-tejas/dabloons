@@ -18,7 +18,7 @@ import { useDabloons } from '@/state/dabloons';
  */
 export default function SettingsScreen() {
   const server = useServer();
-  const { lastUpdated, connectors } = useDabloons();
+  const { lastUpdated, connectors, refreshConnector, online } = useDabloons();
   const [check, setCheck] = useState<ServerCheck | null>(null);
 
   useEffect(() => {
@@ -88,25 +88,41 @@ export default function SettingsScreen() {
             <View style={styles.card}>
               {connectors.map((connector, index) => {
                 const healthy = connector.enabled && connector.ok;
+                const busy = connector.refresh === 'busy';
                 return (
-                  <Pressable
-                    accessibilityRole="button"
-                    key={connector.name}
-                    onPress={() => router.push({ pathname: '/connector', params: { name: connector.name } })}
-                    style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}>
-                    <Ionicons
-                      color={healthy ? AppColors.positive : connector.enabled ? AppColors.danger : AppColors.textTertiary}
-                      name={healthy ? 'checkmark-circle-outline' : connector.enabled ? 'alert-circle-outline' : 'pause-circle-outline'}
-                      size={22}
-                    />
-                    <View style={styles.rowText}>
-                      <Text style={styles.rowTitle}>{connector.label}</Text>
-                      <Text numberOfLines={2} style={[styles.rowDetail, connector.enabled && !connector.ok && styles.statusBad]}>
-                        {statusText(connector)}
-                      </Text>
-                    </View>
-                    <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={18} />
-                  </Pressable>
+                  <View key={connector.name} style={index > 0 && styles.divider}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push({ pathname: '/connector', params: { name: connector.name } })}
+                      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                      <Ionicons
+                        color={healthy ? AppColors.positive : connector.enabled ? AppColors.danger : AppColors.textTertiary}
+                        name={healthy ? 'checkmark-circle-outline' : connector.enabled ? 'alert-circle-outline' : 'pause-circle-outline'}
+                        size={22}
+                      />
+                      <View style={[styles.rowText, connector.refresh && styles.withRefresh]}>
+                        <Text style={styles.rowTitle}>{connector.label}</Text>
+                        <Text numberOfLines={2} style={[styles.rowDetail, connector.enabled && !connector.ok && styles.statusBad]}>
+                          {statusText(connector)}
+                        </Text>
+                      </View>
+                      <Ionicons color={AppColors.textTertiary} name="chevron-forward" size={18} />
+                    </Pressable>
+                    {connector.refresh ? (
+                      <Pressable
+                        accessibilityLabel={`Refresh ${connector.label}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ busy, disabled: busy || !online }}
+                        disabled={busy || !online}
+                        onPress={() => void refreshConnector(connector.name).catch(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error))}
+                        style={({ pressed }) => [styles.refresh, (pressed || !online) && styles.pressed]}
+                        testID={`refresh-${connector.name}`}>
+                        {busy ? <ActivityIndicator color={AppColors.textSecondary} size="small" /> : (
+                          <Ionicons color={AppColors.textSecondary} name="refresh" size={19} />
+                        )}
+                      </Pressable>
+                    ) : null}
+                  </View>
                 );
               })}
             </View>
@@ -155,6 +171,8 @@ const styles = StyleSheet.create({
   divider: { borderTopColor: AppColors.border, borderTopWidth: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.6 },
   rowText: { flex: 1, gap: 2 },
+  withRefresh: { marginRight: 48 },
+  refresh: { position: 'absolute', right: 38, top: 0, bottom: 0, width: 44, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { color: AppColors.text, fontSize: 15, fontWeight: '600' },
   rowDetail: { color: AppColors.textTertiary, fontSize: 12 },
   status: { color: AppColors.positive, fontSize: 12, fontWeight: '600' },

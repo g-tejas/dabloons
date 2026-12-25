@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
+import { PAGE_STYLE, PALETTE } from '@/components/assistant/html-theme';
 import { AppColors } from '@/constants/theme';
 
 const MIN_HEIGHT = 120;
@@ -12,27 +13,6 @@ const MAX_HEIGHT = 720;
 /** The chart's height in the chat; full screen it takes the whole page (the body's padding aside). */
 const INLINE_HEIGHT = '280px';
 const FULL_HEIGHT = 'calc(100vh - 28px)';
-
-/**
- * The app's design for agent-made HTML: CSS variables on the page, and the
- * same values as `palette` in JavaScript. The agent's prompt
- * (`server/src/agent.ts`) names them but not their values, so this is the
- * only place they are set.
- */
-const PALETTE = {
-  bg: AppColors.surface,
-  surface: AppColors.surfaceElevated,
-  text: AppColors.text,
-  text2: AppColors.textSecondary,
-  text3: AppColors.textTertiary,
-  border: AppColors.border,
-  accent: AppColors.accent,
-  positive: AppColors.positive,
-  warning: AppColors.warning,
-  danger: AppColors.danger,
-  series: ['#E6E0D6', '#D2A56E', '#8FB69B', '#B7A2C8', '#E58A7A', '#7FA6C4'],
-  font: '-apple-system, system-ui, sans-serif',
-};
 
 /**
  * An HTML snippet from the agent (usually a chart), shown inline in the chat.
@@ -128,19 +108,8 @@ export function HtmlChartPlaceholder() {
 function page(fragment: string, chartHeight: string) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<style>:root {
-  --bg: ${PALETTE.bg}; --surface: ${PALETTE.surface};
-  --text: ${PALETTE.text}; --text-2: ${PALETTE.text2}; --text-3: ${PALETTE.text3};
-  --border: ${PALETTE.border}; --accent: ${PALETTE.accent};
-  --positive: ${PALETTE.positive}; --warning: ${PALETTE.warning}; --danger: ${PALETTE.danger};
-  ${PALETTE.series.map((color, i) => `--c${i + 1}: ${color};`).join(' ')}
-  --font: ${PALETTE.font};
-  --chart-height: ${chartHeight};
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px/1.4 var(--font); font-feature-settings: "cv08"; -webkit-text-size-adjust: 100%; }
-body { padding: 14px; }
-</style>
+<style>${PAGE_STYLE}
+:root { --chart-height: ${chartHeight}; }</style>
 <script>
 window.palette = ${JSON.stringify(PALETTE)};
 (function () {

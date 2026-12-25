@@ -64,6 +64,7 @@ export default function RootLayout() {
               <Stack.Screen name="investments" options={{ headerShown: false }} />
               <Stack.Screen name="pair" options={{ headerShown: false, presentation: 'modal' }} />
               <Stack.Screen name="connector" options={{ headerShown: false, presentation: 'modal' }} />
+              <Stack.Screen name="agent-model" options={{ title: 'Model', presentation: 'modal' }} />
               <Stack.Screen name="instructions" options={{ headerShown: false, presentation: 'modal' }} />
               <Stack.Screen name="widgets" options={{ headerShown: false }} />
             </Stack>

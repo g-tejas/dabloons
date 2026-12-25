@@ -39,7 +39,7 @@ export default function ExploreScreen() {
   const params = useLocalSearchParams<{ month?: string; to?: string; per?: string; focus?: string; hover?: string; compare?: string }>();
   const insets = useSafeAreaInsets();
   const { width: screen, height: tall } = useWindowDimensions();
-  const { db } = useDabloons();
+  const { db, home } = useDabloons();
   const rows = useSpendRows(db);
   const now = today();
 
@@ -69,6 +69,8 @@ export default function ExploreScreen() {
   const amounts = useAmounts();
 
   const focus = drill.focus;
+  const budget = focus?.kind === 'root' && from === to
+    ? home?.budgets.find((b) => b.monthly && b.start === period?.from) : undefined;
   const width = screen - 40;
   const height = Math.round(Math.max(300, Math.min(width * 1.1, tall * 0.5)));
 
@@ -128,6 +130,11 @@ export default function ExploreScreen() {
                 </Text>
               </View>
             </View>
+            {budget ? (
+              <Text style={styles.budget}>
+                {Math.round(budget.spent / budget.amount * 100)}% of {amounts.round(budget.amount)} budget · {amounts.round(Math.abs(budget.amount - budget.spent))} {budget.spent > budget.amount ? 'over' : period.partial ? 'left' : 'under'}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.crumbs}>
             <Crumbs focus={focus} onFocus={drill.setFocus} />
@@ -206,6 +213,7 @@ const styles = StyleSheet.create({
   change: { alignItems: 'flex-end', gap: 2, paddingBottom: 7 },
   changeValue: { fontSize: 14 },
   changeCaption: { color: AppColors.textTertiary, fontSize: 12, ...Numerals },
+  budget: { color: AppColors.textSecondary, fontSize: 14, marginTop: 6, ...Numerals },
   crumbs: { marginTop: 8 },
   chart: { alignItems: 'center', marginTop: 8, paddingHorizontal: 20 },
   list: { paddingHorizontal: 20, paddingTop: 22 },

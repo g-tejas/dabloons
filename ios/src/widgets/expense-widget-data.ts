@@ -26,12 +26,15 @@ function monthName(offset = 0) {
 /** Every expense widget's props, from loadMonthSpend; amounts as dots (percentages stay) when `hidden` (the eye). */
 export function buildExpenseWidgets(spend: MonthSpend, hidden = false) {
   const compact = (value: number) => (hidden ? hiddenMoney() : formatCompactMoney(value));
-  const total = sum(spend.thisMonth);
+  const { budget } = spend;
+  const total = budget?.spent ?? sum(spend.thisMonth);
   const month = monthName();
+  const used = budget ? `${Math.round(total / budget.amount * 100)}%` : undefined;
   // A usual month: the last 3 averaged, day by day their running totals.
   const runs = spend.previous.map(cumulative).filter((run) => run.length > 0);
   const usual = Array.from({ length: spend.daysInMonth }, (_, i) =>
-    runs.length ? sum(runs.map((run) => run[Math.min(i, run.length - 1)])) / runs.length : 0,
+    budget ? budget.amount * (i + 1) / spend.daysInMonth
+      : runs.length ? sum(runs.map((run) => run[Math.min(i, run.length - 1)])) / runs.length : 0,
   );
 
   // Pace: this month's running total against a usual month's, day by day.
@@ -41,11 +44,11 @@ export function buildExpenseWidgets(spend: MonthSpend, hidden = false) {
   const paceChange = total - usualSoFar;
   const paceDirection = Math.abs(paceChange) < 0.5 ? 'flat' : paceChange > 0 ? 'up' : 'down';
   const pace: ExpensesWidgetProps = {
-    current: now.map((value) => value / scale),
+    current: now.map((value) => Math.max(0, value) / scale),
     ghost: usual.map((value) => value / scale),
-    monthLabel: month,
+    monthLabel: used ? `${month.slice(0, 3)} · ${used} used` : month,
     paceDirection,
-    paceLabel:
+    paceLabel: budget ? `${compact(Math.abs(budget.amount - total))} ${total > budget.amount ? 'over' : 'left'}` :
       usualSoFar <= 0
         ? 'No history yet'
         : paceDirection === 'flat'
@@ -66,10 +69,12 @@ export function buildExpenseWidgets(spend: MonthSpend, hidden = false) {
     })),
     ...(rest > 0 ? [{ name: 'Other', amount: rest, color: OTHER_COLOR }] : []),
   ];
+  const positive = sum(spend.categories.map((category) => category.amount));
   const categories: CategoriesWidgetProps = {
     monthLabel: month,
+    budgetLabel: used ? `${used} used` : undefined,
     slices: slices.map((slice) => {
-      const shareLabel = total > 0 ? `${Math.round((slice.amount / total) * 100)}%` : '';
+      const shareLabel = positive > 0 ? `${Math.round((slice.amount / positive) * 100)}%` : '';
       return { ...slice, amountLabel: hidden ? shareLabel : compact(slice.amount), shareLabel };
     }),
     totalCompactLabel: compact(total),

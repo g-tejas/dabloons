@@ -16,7 +16,7 @@ import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { log } from "../log.ts";
-import { build, checkLedger, hledger, LedgerError } from "./build.ts";
+import { build, checkLedger, hledger, LedgerError, SCHEMA_VERSION } from "./build.ts";
 import { hookFiles, runHooks } from "./hooks.ts";
 import { readSettings, settingsPath } from "../settings.ts";
 
@@ -165,7 +165,7 @@ export class Ledger {
 
   #contentVersion(files: string[]): string {
     const digest = createHash("sha256");
-    digest.update(`${today()}\0`);
+    digest.update(`${SCHEMA_VERSION}\0${today()}\0`);
     for (const path of [...files].sort()) {
       let content: Buffer;
       try {

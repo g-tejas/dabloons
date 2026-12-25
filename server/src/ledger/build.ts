@@ -12,16 +12,16 @@
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname, relative, isAbsolute, basename } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, relative, isAbsolute, basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { log } from "../log.ts";
 import { LedgerError, runHooks, type AgentEdit, type HookLedger } from "./hooks.ts";
 export { LedgerError } from "./hooks.ts";
-import { accountGroup as groupOf, DEFAULTS, type Settings } from "../settings.ts";
+import { accountGroup as groupOf, DEFAULTS, readSettings, type Settings } from "../settings.ts";
 
-export const SCHEMA_VERSION = "4";
+export const SCHEMA_VERSION = "5";
 /** The settings this build uses (set at the start of build(); builds never overlap). */
 let settings: Settings = DEFAULTS;
 /** The home currency: every value is in it. */
@@ -36,6 +36,7 @@ type Amount = {
 };
 type Posting = {
   paccount: string;
+  ptype: string;
   pamount: Amount[];
   pbalanceassertion: { baamount: Amount; bainclusive: boolean } | null;
   pcomment: string;
@@ -370,6 +371,13 @@ CREATE TABLE postings (
 );
 CREATE INDEX postings_date_idx ON postings (date);
 CREATE INDEX postings_acct2_idx ON postings (acct2);
+-- Overall net expense targets, home currency, inclusive start / exclusive end.
+-- Goals are virtual; only real postings (including pending and refunds) count.
+CREATE TABLE budgets (start TEXT PRIMARY KEY, end TEXT NOT NULL, amount REAL NOT NULL);
+CREATE VIEW budget_status AS
+  SELECT start, end, amount, round(coalesce((SELECT sum(amount) FROM postings
+    WHERE acct1='expenses' AND date>=b.start AND date<b.end AND date<=date('now','localtime')),0),2) AS spent
+  FROM budgets b;
 -- End-of-day historical balance of each asset and liability account, in the home currency
 -- at that day's prices. grp is the dashboard group (Cash & bank, ...).
 CREATE TABLE balances_daily (
@@ -482,6 +490,49 @@ function exportSubscriptions(forecastJson: string, db: DatabaseSync, today: stri
   return rows;
 }
 
+/** Use hledger's actual recurrence dates, including irregular intervals. A rule's
+ * last period stops at its explicit end, never at the start of an unrelated rule. */
+async function exportBudgets(bin: string, journal: string, currency: string): Promise<Row[]> {
+  const path = join(dirname(journal), "budgets.journal");
+  if (!existsSync(path)) return [];
+  const dates = [...readFileSync(path, "utf8").matchAll(/^~.*?\bfrom\s+(\d{4}-\d\d-\d\d)/gm)].map((m) => m[1]!).sort();
+  // Include the next boundary even for multi-year intervals. hledger does the calendar math.
+  const begin = dates[0] ?? localDate(-366);
+  const horizon = localDate(3660);
+  const generated = JSON.parse(await hledger(bin, journal, ["print", "-I", `--forecast=${begin}..${horizon}`,
+    "tag:_generated-transaction", "desc:^Budget$", "-O", "json"])) as Txn[];
+  const rules = new Map<string, { end?: string; starts: string[]; amount: number }>();
+  for (const t of generated) {
+    if (basename(t.tsourcepos[0].sourceName) !== "budgets.journal" || t.tdescription.trim() !== "Budget") continue;
+    const period = new Map(t.ttags).get("_generated-transaction");
+    if (!period) continue;
+    const { sourceName, sourceLine } = t.tsourcepos[0];
+    const key = `${sourceName}:${sourceLine}`;
+    const posting = t.tpostings[0];
+    const goal = posting?.pamount[0];
+    if (t.tpostings.length !== 1 || posting?.paccount !== "expenses" || posting.ptype !== "VirtualPosting" ||
+        posting.pamount.length !== 1 || !goal || goal.acommodity !== currency || decimalOf(goal).m <= 0n) {
+      throw new LedgerError(`${key}: expected a positive (expenses) budget in ${currency}`);
+    }
+    if (!rules.has(key)) rules.set(key, {
+      end: /\bto\s+(\d{4}-\d\d-\d\d)\b/.exec(period)?.[1], starts: [], amount: Number(decString(decimalOf(goal))),
+    });
+    rules.get(key)!.starts.push(t.tdate);
+  }
+  const rows: Row[] = [];
+  for (const { starts, end, amount } of rules.values()) {
+    for (const [i, start] of starts.entries()) {
+      const until = starts[i + 1] ?? (end && end <= horizon ? end : undefined);
+      if (until) rows.push([start, until, amount]);
+    }
+  }
+  rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i]![0]) < String(rows[i - 1]![1])) throw new LedgerError(`Overlapping budgets on ${rows[i]![0]}`);
+  }
+  return rows;
+}
+
 // --- build ---------------------------------------------------------------------
 
 export function hledger(bin: string, journal: string, args: string[]): Promise<string> {
@@ -515,6 +566,7 @@ export async function checkLedger(bin: string, journal: string, hooks: string[] 
   { edit, raw, changed }: { edit?: AgentEdit; raw?: Txn[]; changed?: string } = {}): Promise<void> {
   const [accounts, tags] = await Promise.all([hledger(bin, journal, ["accounts", "--declared"]), hledger(bin, journal, ["tags", "--declared"])]);
   await hledger(bin, journal, ["check", ...(accounts.trim() ? ["-s"] : []), ...(tags.trim() ? ["tags"] : [])]);
+  if (!raw && (!changed || changed === "budgets.journal")) await exportBudgets(bin, journal, readSettings().currency);
   if (!hooks.length && !changed) return;
   const ledger = await hookLedger(bin, journal, raw, accounts);
   if (changed && !ledger.files.has(changed)) throw new LedgerError(`${changed} is not included in this ledger`);
@@ -554,7 +606,10 @@ export async function build(journal: string, version: string, bin = "hledger", u
   // Subscriptions: every expected charge of the periodic rules, from the first
   // transaction to a year ahead (-I: the generated charges would break assertions).
   const first = transactions.reduce<string>((min, row) => (min && min <= String(row[1]) ? min : String(row[1])), "");
-  const forecast = await run(["print", "-I", `--forecast=${first || localDate()}..${localDate(400)}`, "tag:subscription", "-O", "json"]);
+  const [forecast, budgets] = await Promise.all([
+    run(["print", "-I", `--forecast=${first || localDate()}..${localDate(400)}`, "tag:subscription", "-O", "json"]),
+    exportBudgets(bin, journal, home),
+  ]);
   const balances = exportBalances(balancesCsv);
   const { accounts, holdings } = exportAccounts(accountsValued, accountsNative, declared);
   const prices = exportPrices(pricesText);
@@ -577,6 +632,7 @@ export async function build(journal: string, version: string, bin = "hledger", u
     insert("transactions", transactions, 18);
     insert("transaction_postings", txnPostings, 11);
     insert("postings", postings, 17);
+    insert("budgets", budgets, 3);
     insert("balances_daily", balances, 4);
     insert("accounts", accounts, 6);
     insert("holdings", holdings, 3);

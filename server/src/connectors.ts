@@ -98,6 +98,8 @@ export interface Connector<Item = unknown, Cursor = unknown, Config = Credential
   // --- when to look -----------------------------------------------------------------
   /** Look for new data this often (minutes). Also on startup and on every `watch` wake. */
   readonly everyMinutes?: number;
+  /** Offer a manual refresh in Settings while this connector is enabled. */
+  readonly manualRefresh?: boolean;
   /** Push from the source: call `wake()` when it has news. Returns a stop function. */
   watch?(config: Config, wake: () => void, ctx: ConnectorContext): () => void;
 
@@ -136,6 +138,8 @@ export type ConnectorStatus = {
   name: string;
   label: string;
   description: string;
+  /** Only the AI agent advertises provider choices. No credentials travel here. */
+  providers?: { id: string; label: string; ready: boolean; selected: boolean; model: { id: string; name: string } }[];
   /** The user turned it on (settings `connectors`). */
   on: boolean;
   /** On, and every required credential is set, so it runs. */
@@ -148,6 +152,8 @@ export type ConnectorStatus = {
   /** Items waiting for the agent, and whether a run is going. */
   queued: number;
   running: boolean;
+  /** Omitted when the connector does not offer manual refresh. */
+  refresh?: "idle" | "busy";
   /** What it needs: each credential, whether it is set, and the value of non-secret ones. */
   credentials: (CredentialSpec & { set: boolean; value?: string })[];
 };
@@ -233,6 +239,10 @@ class Runner<Item, Cursor, Config> {
     this.#stops = [];
   }
 
+  get busy(): boolean {
+    return this.#busy;
+  }
+
   /** Fetch, then work through the queue. Wakes while busy run once more afterwards. */
   async tick(): Promise<void> {
     if (this.#busy) {
@@ -241,6 +251,7 @@ class Runner<Item, Cursor, Config> {
     }
     this.#busy = true;
     try {
+      if (this.connector.manualRefresh) this.#onStatus();
       do {
         this.#again = false;
         const state = this.#load();
@@ -253,6 +264,7 @@ class Runner<Item, Cursor, Config> {
       this.#ctx.log.warn(error instanceof Error ? error.message : String(error));
     } finally {
       this.#busy = false;
+      if (this.connector.manualRefresh) this.#onStatus();
     }
   }
 
@@ -437,6 +449,14 @@ export class ConnectorHost {
     }
   }
 
+  /** Manual taps join any active sync rather than queueing a second fetch. */
+  refresh(name: string): void {
+    const loaded = this.#loaded.get(name);
+    if (!loaded?.connector?.manualRefresh) throw new ConnectorError("Manual refresh is unavailable", 422);
+    if (!loaded.runner) throw new ConnectorError("This connector is not enabled", 409);
+    if (!loaded.runner.busy) void loaded.runner.tick();
+  }
+
   /** Turn a connector on or off (the app's switch). */
   switch(name: string, on: boolean): void {
     const loaded = this.#loaded.get(name);
@@ -592,6 +612,7 @@ export class ConnectorHost {
           error,
           queued: state.queue.length,
           running: Boolean(state.inflight),
+          refresh: connector?.manualRefresh && loaded.runner ? (loaded.runner.busy ? "busy" : "idle") : undefined,
           credentials: (connector?.credentials ?? []).map((spec) => ({
             ...spec,
             set: this.#credentials.isSet(name, spec.key, spec.env),

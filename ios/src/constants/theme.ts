@@ -51,7 +51,7 @@ export const Colors = {
     accentStrong: '#F3EDE4',
     accentSoft: '#34312C',
     accentText: '#171512',
-    drawerTint: 'rgba(22,21,19,0.97)',
+    drawerTint: 'rgba(10,9,8,0.52)',
     glassTint: 'rgba(28,27,24,0.92)',
     surfaceElevated: '#272521',
     surfaceSelected: '#34312C',

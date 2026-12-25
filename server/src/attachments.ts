@@ -6,7 +6,7 @@
  * which `parseAttachmentNote` turns back into the attachment for the app.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
@@ -28,7 +28,7 @@ export const MAX_FILES = 10;
 export const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 /** Image types the model reads directly. */
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
-const ID = /^[\w.-]+$/;
+const ID = /^\d{4}-\d{2}-\d{2}-[a-f0-9]{8}-[\w.-]+$/;
 
 export class AttachmentError extends Error {
   readonly status = 422;
@@ -66,6 +66,8 @@ export function saveAttachments(dataDir: string, uploads: unknown): { attachment
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const attachments: Attachment[] = [];
   const parts: (TextContent | ImageContent)[] = [];
+  const writes: { path: string; bytes: Buffer }[] = [];
+  // Validate the entire batch before creating any files.
   for (const upload of uploads as AttachmentUpload[]) {
     if (typeof upload?.data !== "string" || !upload.data) throw new AttachmentError("An attachment has no data");
     const name = (typeof upload.name === "string" && upload.name.trim() ? upload.name.trim() : "file").replace(/[\r\n]/g, " ").slice(0, 120);
@@ -75,13 +77,23 @@ export function saveAttachments(dataDir: string, uploads: unknown): { attachment
     if (bytes.length > MAX_FILE_BYTES) throw new AttachmentError(`${name} is larger than ${MAX_FILE_BYTES >> 20} MB`);
     const stem = name.replace(extname(name), "").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "file";
     const id = `${new Date().toISOString().slice(0, 10)}-${randomBytes(4).toString("hex")}-${stem}${extname(name).replace(/[^\w.]/g, "").slice(0, 10)}`;
-    writeFileSync(join(dir, id), bytes, { mode: 0o600 });
+    writes.push({ path: join(dir, id), bytes });
     const attachment = { id, name, mimeType, size: bytes.length };
     attachments.push(attachment);
     parts.push({ type: "text", text: attachmentNote(attachment, join(dir, id)) });
     if (IMAGE_TYPES.has(mimeType)) parts.push({ type: "image", data: upload.data, mimeType });
   }
-  return { attachments, parts };
+  const saved: string[] = [];
+  try {
+    for (const { path, bytes } of writes) {
+      writeFileSync(path, bytes, { mode: 0o600, flag: "wx" });
+      saved.push(path);
+    }
+    return { attachments, parts };
+  } catch (error) {
+    for (const path of saved) rmSync(path, { force: true });
+    throw error;
+  }
 }
 
 function attachmentNote(attachment: Attachment, path: string): string {

@@ -43,6 +43,7 @@
         }
       ],
       "./plugins/with-ios-27-scenes",
+      "./plugins/with-shortcuts",
       [
         "expo-widgets",
         {

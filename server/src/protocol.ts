@@ -14,6 +14,7 @@
  *   connectors [{name, label, description, enabled, ok, lastSync, error, queued, running,
  *               credentials: [{key, label, secret, optional, help, set, value?}]}]
  *            the AI agent's settings first (name "agent"), then every connector
+ *   unread   {chatId: entryId, ...}               latest unseen assistant replies
  *   alerts   [{id, title, message, since}]          problems that last until fixed (id "ledger": the
  *                                                   journal does not build); the whole list, on
  *                                                   connect and on every change ([] when all clear)
@@ -26,6 +27,7 @@
  *                                                   never sent back, only whether they are set;
  *                                                   setting one turns the connector on
  *   connector.switch {name, on}                     turn a connector on or off
+ *   connector.refresh {name}                        run an enabled, opted-in connector now
  *
  * The ledger database itself stays a plain HTTP download (GET /v1/snapshot,
  * with an ETag); the socket only says when there is a new one.
@@ -36,6 +38,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 
 import { AGENT_SETTINGS, type Agent } from "./agent.ts";
+import { AgentError } from "./chat-catalog.ts";
 import type { Alerts } from "./alerts.ts";
 import { ConnectorError, type ConnectorHost, type ConnectorStatus } from "./connectors.ts";
 import type { CredentialStore } from "./credentials.ts";
@@ -79,6 +82,7 @@ export class ProtocolHub {
     this.#alerts = options.alerts;
     this.name = options.name || hostname();
     this.#alerts.onChange((alerts) => this.broadcast("alerts", alerts));
+    this.#agent.onUnread = (unread) => this.broadcast("unread", unread);
     this.#ledger.onChange((_previous, next) => {
       this.broadcast("snapshot", next.summary());
       this.broadcast("pending", this.#pending(next));
@@ -113,6 +117,7 @@ export class ProtocolHub {
     if (snapshot) this.#send(socket, "pending", this.#pending(snapshot));
     this.#send(socket, "connectors", this.#connectorList());
     this.#send(socket, "alerts", this.#alerts.list());
+    this.#send(socket, "unread", await this.#agent.unread());
   }
 
   /** The agent's settings (as a connector-shaped entry, so the app shows them the same way), then every connector. */
@@ -122,11 +127,12 @@ export class ProtocolHub {
       name: "agent",
       on: true,
       label: "AI agent",
-      description: "The ledger agent's model, through OpenRouter. Without a key it cannot answer or run connectors.",
+      description: "",
+      providers: this.#agent.providers,
       enabled: configured,
       ok: configured,
       lastSync: null,
-      error: configured ? null : "Needs an OpenRouter API key",
+      error: configured ? null : this.#agent.provider === "chatgpt" ? "Sign in with ChatGPT on the server" : "Add an API key or switch providers",
       queued: 0,
       running: false,
       credentials: AGENT_SETTINGS.map((spec) => ({
@@ -174,14 +180,32 @@ export class ProtocolHub {
           if (Object.values(values).some((value) => typeof value !== "string" || value.length > 4000)) throw new EditError("values must be strings", 422);
           const strings = values as Record<string, string>;
           if (name === "agent") {
-            const known = new Set(AGENT_SETTINGS.map((spec) => spec.key));
-            if (Object.keys(strings).some((key) => !known.has(key))) throw new EditError("Unknown agent setting", 422);
-            this.#credentials.set("agent", strings);
+            if (strings.model !== undefined) {
+              if (!strings.provider || Object.keys(strings).length !== 2) throw new EditError("Select a model with its provider only", 422);
+              this.#agent.selectModel(strings.provider, strings.model);
+            } else if (strings.provider !== undefined) {
+              if (Object.keys(strings).length !== 1) throw new EditError("Save credentials before switching providers", 422);
+              this.#agent.selectProvider(strings.provider);
+            } else {
+              const known = new Set(AGENT_SETTINGS.map((spec) => spec.key));
+              if (Object.keys(strings).some((key) => !known.has(key))) throw new EditError("Unknown agent setting", 422);
+              if (strings.anthropicApiKey && !strings.anthropicApiKey.startsWith("sk-ant-api")) {
+                throw new EditError("Enter an Anthropic API key from Claude Console", 422);
+              }
+              if (strings.openrouterApiKey?.startsWith("sk-ant-")) throw new EditError("That key belongs to Anthropic, not OpenRouter", 422);
+              this.#credentials.set("agent", strings);
+            }
             log.info(`agent settings updated by ${device.name} (${Object.keys(strings).join(", ")})`);
             this.broadcast("connectors", this.#connectorList());
           } else {
             this.#connectors.configure(name, strings);
           }
+          reply("ack");
+          return;
+        }
+        case "connector.refresh": {
+          if (typeof data.name !== "string") throw new EditError("connector.refresh needs a name", 422);
+          this.#connectors.refresh(data.name);
           reply("ack");
           return;
         }
@@ -209,7 +233,7 @@ export class ProtocolHub {
           reply("error", { code: "unknown_type", message: `Unknown message type ${String(message.type)}` });
       }
     } catch (error) {
-      const status = error instanceof EditError || error instanceof ConnectorError ? error.status : 500;
+      const status = error instanceof EditError || error instanceof ConnectorError ? error.status : error instanceof AgentError ? 409 : 500;
       if (status >= 500 && !(error instanceof EditError)) log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
       reply("error", { code: errorCode(status), message: error instanceof Error ? error.message : String(error) });
     }

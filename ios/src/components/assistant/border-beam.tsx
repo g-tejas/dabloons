@@ -167,9 +167,11 @@ export function BorderBeam({
   return (
     <View onLayout={onLayout} style={[styles.container, { borderRadius }, style]}>
       {children}
-      <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {active && picture ? <Picture picture={picture} /> : null}
-      </Canvas>
+      {active && picture ? (
+        <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Picture picture={picture} />
+        </Canvas>
+      ) : null}
     </View>
   );
 }

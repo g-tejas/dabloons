@@ -20,9 +20,12 @@ import compress from "@fastify/compress";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyReply } from "fastify";
 
-import { Agent, AgentError } from "./agent.ts";
+import { Agent } from "./agent.ts";
+import { Watchers } from "./watchers.ts";
+import { AgentError } from "./chat-catalog.ts";
+import { ChatGPTStore } from "./chatgpt.ts";
 import { Alerts } from "./alerts.ts";
-import { AttachmentError, attachmentFile, MAX_MESSAGE_BYTES, saveAttachments } from "./attachments.ts";
+import { AttachmentError, MAX_MESSAGE_BYTES } from "./attachments.ts";
 import { connectorExtension } from "./connector-tools.ts";
 import { ConnectorError, ConnectorHost } from "./connectors.ts";
 import { CredentialStore } from "./credentials.ts";
@@ -60,6 +63,7 @@ export type ServeOptions = {
   agentMd: string;
   /** The user's settings (settings.ts); only what differs from the defaults. */
   cfg: string;
+  watchers: string;
   dataDir: string;
   /** Kept apart from what the agent can read; see credentials.ts. */
   credentialsDir: string;
@@ -78,12 +82,14 @@ export async function serve(options: ServeOptions): Promise<void> {
   const devices = new DeviceRegistry(`${dataDir}/devices.json`);
   const notifier = new Notifier(devices);
   const credentials = new CredentialStore(options.credentialsDir);
+  const chatGPT = await ChatGPTStore.open(options.credentialsDir);
   const ledger = new Ledger(options.journal, { hledger: options.hledger, publish: options.publish, hooksDir: options.hooksDir });
   dropPrivileges();
   useSettings(options.cfg);
   if (useInstructions(options.agentMd)) log.info(`Started the agent's instructions at ${options.agentMd} from agent.example.md`);
 
-  const agent = await Agent.open({ dataDir, ledger, notifier, credentials });
+  const agent = await Agent.open({ dataDir, ledger, notifier, credentials, chatGPT });
+  const watchers = new Watchers(options.watchers, dataDir, ledger, agent, notifier);
 
   // A push for each transaction the queue gains, in journal order; iOS stacks them.
   // Its buttons (category "review") approve it or comment on it without opening the app.
@@ -242,9 +248,42 @@ export async function serve(options: ServeOptions): Promise<void> {
     return { delivered };
   });
 
-  // --- AI tab: one chat with the ledger agent ------------------------------------------
+  // --- AI tab: shared history, per-device selection ------------------------------------
+
+  // Account credits and per-key spending are different. Keep spend available if
+  // the key can't read the account's credits.
+  app.get("/v1/agent/openrouter/usage", async (_request, reply) => {
+    reply.header("cache-control", "private, no-store");
+    const key = credentials.get("agent", "openrouterApiKey", "OPENROUTER_API_KEY");
+    if (!key) throw new HttpError(409, "Add an OpenRouter API key first");
+    const query = async (resource: "key" | "credits") => {
+      const response = await fetch(`https://openrouter.ai/api/v1/${resource}`, {
+        headers: { Authorization: `Bearer ${key}` }, redirect: "error", signal: AbortSignal.timeout(8000),
+      }).catch(() => null);
+      // Never forward a provider 401 (the app would unpair), raw errors or key metadata.
+      if (response?.status === 401 || response?.status === 403) throw new HttpError(422, "Check your OpenRouter API key");
+      if (!response?.ok) throw new HttpError(502, "Could not reach OpenRouter");
+      const result = await response.json().catch(() => null) as { data?: Record<string, unknown> } | null;
+      return result?.data;
+    };
+    const [data, credits] = await Promise.all([query("key"), query("credits").catch(() => undefined)]);
+    const { total_credits, total_usage } = credits ?? {};
+    if (!data || ![data.usage_daily, data.usage_weekly, data.usage_monthly, data.usage].every(Number.isFinite)) {
+      throw new HttpError(502, "OpenRouter usage is unavailable");
+    }
+    return {
+      balance: typeof total_credits === "number" && typeof total_usage === "number" ? total_credits - total_usage : null,
+      today: data.usage_daily, week: data.usage_weekly, month: data.usage_monthly, total: data.usage,
+      monthlyLimit: data.limit_reset === "monthly" && Number.isFinite(data.limit) ? data.limit : null,
+      remaining: data.limit_reset === "monthly" && Number.isFinite(data.limit_remaining) ? data.limit_remaining : null,
+    };
+  });
 
   // The agent's instructions (--agent-md): read, and save if unchanged since read.
+  // Send the catalog only when the picker opens, not with every connector status update.
+  app.get<{ Params: { provider: string } }>("/v1/agent/models/:provider", async (request) =>
+    agent.modelsFor(request.params.provider));
+
   app.get("/v1/agent/instructions", async () => readInstructions());
   app.put<{ Body: { text?: string; version?: string } }>("/v1/agent/instructions", async (request) => {
     try {
@@ -269,33 +308,74 @@ export async function serve(options: ServeOptions): Promise<void> {
     }
   });
 
-  app.get("/v1/chat", async () => agent.chat());
+  app.get("/v1/chat", async (request) => agent.chat(request.device!.id));
+  app.get("/v1/chat/sessions", async () => agent.chats());
+  app.post<{ Body: { reuse?: unknown } }>("/v1/chat/sessions", async (request) => {
+    const reuse = request.body?.reuse;
+    return agent.openChat(request.device!.id, { reuse: reuse === undefined ? undefined : text(reuse, "reuse", 100) });
+  });
+  type ChatParams = { Params: { id: string } };
+  app.post<ChatParams & { Body: { entry?: string } }>("/v1/chat/sessions/:id/read", async (request, reply) => {
+    await agent.markRead(request.params.id, text(request.body?.entry, "entry", 32));
+    return reply.status(204).send();
+  });
+  app.post<ChatParams>("/v1/chat/sessions/:id/select", async (request) => agent.openChat(request.device!.id, { select: request.params.id }));
+  app.patch<ChatParams & { Body: { title?: unknown; pinned?: unknown } }>("/v1/chat/sessions/:id", async (request) => {
+    const { title, pinned } = request.body ?? {};
+    if (pinned !== undefined && typeof pinned !== "boolean") throw new HttpError(422, "pinned must be a boolean");
+    if (title === undefined && pinned === undefined) throw new HttpError(422, "Set a title or pinned state");
+    return agent.editChat(request.params.id, { title: title === undefined ? undefined : text(title, "title", 120).trim().replace(/\s+/g, " "), pinned });
+  });
+  app.delete<ChatParams>("/v1/chat/sessions/:id", async (request) => agent.deleteChat(request.device!.id, request.params.id));
 
   // A message with any attachments (base64; attachments.ts saves them for the agent).
-  app.post<{ Body: { content?: unknown; attachments?: unknown } }>(
+  app.post<{ Body: { content?: unknown; attachments?: unknown; sessionId?: unknown; requestId?: unknown } }>(
     "/v1/chat/messages",
     { bodyLimit: MAX_MESSAGE_BYTES },
     async (request) => {
-      const { content, attachments } = request.body ?? {};
-      const files = saveAttachments(dataDir, attachments);
-      const message = files.attachments.length && (content === undefined || content === "") ? "" : text(content, "content");
-      if (files.attachments.length) log.info(`chat: ${files.attachments.length} attachment(s): ${files.attachments.map((a) => a.id).join(", ")}`);
-      return agent.send(message, files.parts);
+      const { content, attachments, sessionId, requestId } = request.body ?? {};
+      const session = sessionId === undefined ? undefined : text(sessionId, "sessionId", 100);
+      const id = requestId === undefined ? undefined : text(requestId, "requestId", 100);
+      const message = Array.isArray(attachments) && attachments.length && (content === undefined || content === "") ? "" : text(content, "content");
+      return agent.send(request.device!.id, message, attachments, session, id);
     },
   );
 
+  // The intent needs an admission receipt, not the user's transcript or a model round trip.
+  app.post<{ Body: Record<string, unknown> }>("/v1/chat/shortcuts", { bodyLimit: MAX_MESSAGE_BYTES }, async (request, reply) => {
+    const { content, attachments, requestId, capturedAt, instructions, source } = request.body ?? {};
+    const id = text(requestId, "requestId", 100);
+    const time = Date.parse(text(capturedAt, "capturedAt", 48));
+    if (!Number.isFinite(time)) throw new HttpError(422, "Invalid capture date");
+    const input = !content && Array.isArray(attachments) && attachments.length ? "" : text(content, "content");
+    await agent.sendShortcut(request.device!.id, id, input, attachments, {
+      capturedAt: new Date(time).toISOString(),
+      instructions: instructions ? text(instructions, "instructions", 2000).trim() : "",
+      source: source ? text(source, "source", 120).trim() : "",
+    });
+    return reply.status(202).send({ accepted: true });
+  });
+
+  app.post<{ Body: { sessionId?: unknown; action?: unknown; messageId?: unknown } }>("/v1/chat/control", async (request) => {
+    const { sessionId, action, messageId } = request.body ?? {};
+    if (action !== "pause" && action !== "resume" && action !== "force") throw new HttpError(422, "Unknown chat action");
+    return agent.control(request.device!.id, text(sessionId, "sessionId", 100), action, action === "force" ? text(messageId, "messageId", 100) : undefined);
+  });
+
   app.get<{ Params: { id: string } }>("/v1/chat/attachments/:id", async (request, reply) => {
-    const file = attachmentFile(dataDir, request.params.id);
+    const file = await agent.attachment(request.params.id);
     if (!file) throw new HttpError(404, "No such attachment");
-    reply.headers({ "content-type": file.type, "cache-control": "private, max-age=31536000, immutable" });
+    reply.headers({ "content-type": file.type, "cache-control": "private, no-store" });
     return reply.send(readFileSync(file.path));
   });
 
-  // Start over with an empty conversation; undo-clear goes back to the one before.
-  app.post("/v1/chat/clear", async () => agent.clear());
-  app.post("/v1/chat/undo-clear", async () => agent.undoClear());
+  // Older builds offered Undo without confirming. Never interpret that gesture as
+  // permission to permanently delete the device's (possibly changed) selection.
+  app.post<{ Body: { sessionId?: unknown } }>("/v1/chat/clear", async (request) =>
+    agent.deleteChat(request.device!.id, text(request.body?.sessionId, "sessionId", 100)));
 
   // Server-sent events: one `data:` line per frame (the chat + what the agent is doing).
+  const closing = new AbortController();
   app.get("/v1/chat/stream", async (request, reply) => {
     const controller = new AbortController();
     reply.hijack();
@@ -307,9 +387,10 @@ export async function serve(options: ServeOptions): Promise<void> {
       "x-accel-buffering": "no",
     });
     const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), 15_000);
-    request.raw.on("close", () => controller.abort());
+    res.on("close", () => controller.abort());
     try {
-      await agent.stream((frame) => res.write(`data: ${JSON.stringify(frame)}\n\n`), controller.signal);
+      const signal = AbortSignal.any([controller.signal, closing.signal]);
+      await agent.stream(request.device!.id, (frame) => res.write(`data: ${JSON.stringify(frame)}\n\n`), signal);
     } catch (error) {
       res.write(`event: error\ndata: ${JSON.stringify({ detail: (error as Error).message })}\n\n`);
     } finally {
@@ -324,8 +405,10 @@ export async function serve(options: ServeOptions): Promise<void> {
     stopWatch();
     connectors.stop();
     hub.close();
-    await app.close();
+    closing.abort(); // Otherwise an open chat keeps Fastify waiting for the SSE connection forever.
+    await Promise.all([app.close(), watchers.stop()]);
     await agent.close();
+    chatGPT?.close();
     credentials.close();
     process.exit(0);
   };
@@ -333,8 +416,10 @@ export async function serve(options: ServeOptions): Promise<void> {
   process.on("SIGINT", () => void shutdown());
 
   await app.listen({ host: options.host, port });
+  watchers.start();
   log.info(`dabloons listening on ${options.host}:${port}${options.url ? ` (${options.url})` : ""}`);
-  if (!agent.configured) log.warn("no OpenRouter API key yet: set it in the app (Settings → Connectors → AI agent) for the agent to answer");
+  if (agent.configured) log.info(`AI agent: ${agent.providers.find((provider) => provider.selected)?.label}`);
+  else log.warn("AI agent not configured: run dabloons login or add a provider key in the app");
   // The first device pairs from the server's own output.
   if (!devices.list().length) await printPairing(devices, options.url ?? `http://${options.host === "0.0.0.0" ? "<this-host>" : options.host}:${port}`);
 }

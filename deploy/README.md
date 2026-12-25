@@ -78,8 +78,10 @@ curl -s https://<host>.<tailnet>.ts.net:8444/v1/health
 ```
 
 `~/.dabloons` is yours: `agent.md` (the agent's instructions and memory),
-`connectors/` (every connector), `data/` (the agent's conversations in
-`agent.sqlite`, the chat's ID in `chat.json`, paired devices in `devices.json`,
+`watchers.json` (opt-in automatic checks), `connectors/` (every connector),
+`data/` (watcher checkpoints in `watchers.sqlite`, the agent's conversations in
+`agent.sqlite` along with chat history and per-device selections, uploads in
+`attachments/`, paired devices in `devices.json`,
 each connector's cursor and queue in `connectors/<name>/state.json`) and
 `credentials/`. Updating dabloons never touches it. To keep `agent.md` or
 `connectors/` somewhere else (your ledger's repo, to version them), mount that

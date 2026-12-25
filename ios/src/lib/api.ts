@@ -1,5 +1,5 @@
 import { forgetToken, serverToken, serverUrl } from '@/lib/server';
-import type { ChatSession, Health } from '@/lib/types';
+import type { ChatAction, ChatSession, ChatSummary, Health } from '@/lib/types';
 import type { Settings } from '@/lib/settings';
 
 /** The user's settings (lib/settings.ts) as the server has them. */
@@ -100,18 +100,55 @@ function json(method: string, body?: unknown): RequestInit {
   };
 }
 
+/** A stalled upload or control request must not block the messages behind it forever. */
+async function chatRequest<T = ChatSession>(path: string, init?: RequestInit, timeout = 15_000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await request<T>(`/v1/chat${path}`, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export type OpenRouterUsage = {
+  balance: number | null;
+  today: number;
+  week: number;
+  month: number;
+  total: number;
+  monthlyLimit: number | null;
+  remaining: number | null;
+};
+
+export type AgentModel = { id: string; name: string; isDefault: boolean };
+
 export const dabloonsApi = {
   health: () => request<Health>('/v1/health'),
-  /** The AI tab's one chat with the ledger agent. */
-  chat: () => request<ChatSession>('/v1/chat'),
+  chat: () => chatRequest(''),
+  chats: () => chatRequest<ChatSummary[]>('/sessions'),
+  readChat: (id: string, entry: string) => chatRequest<void>(`/sessions/${encodeURIComponent(id)}/read`, json('POST', { entry })),
+  openChat: (id?: string, reuse?: string) => id
+    ? chatRequest(`/sessions/${encodeURIComponent(id)}/select`, { method: 'POST' })
+    : chatRequest('/sessions', json('POST', { reuse })),
+  editChat: (id: string, edit: { title?: string; pinned?: boolean }) =>
+    chatRequest<ChatSummary[]>(`/sessions/${encodeURIComponent(id)}`, json('PATCH', edit)),
+  deleteChat: (id: string) => chatRequest(`/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** A message, with any attachments as base64 (the server saves them for the agent). */
-  sendChatMessage: (content: string, attachments: { name: string; mimeType: string; data: string }[] = []) =>
-    request<ChatSession>('/v1/chat/messages', json('POST', attachments.length ? { content, attachments } : { content })),
-  /** Start over with an empty chat; `undoClearChat` brings the previous one back. */
-  clearChat: () => request<ChatSession>('/v1/chat/clear', { method: 'POST' }),
-  undoClearChat: () => request<ChatSession>('/v1/chat/undo-clear', { method: 'POST' }),
+  sendChatMessage: (
+    content: string,
+    attachments: { name: string; mimeType: string; data: string }[] = [],
+    sessionId?: string,
+    requestId?: string,
+  ) => chatRequest('/messages', json('POST', { content, attachments, sessionId, requestId }), attachments.length ? 90_000 : 15_000),
+  // The existing wire action 'pause' aborts the run; nothing resumes on its own.
+  controlChat: (sessionId: string, action: ChatAction, messageId?: string) =>
+    chatRequest('/control', json('POST', { sessionId, action: action === 'stop' ? 'pause' : action, messageId })),
 
   /** The agent's instructions (the server's --agent-md file). Saving needs the version you read: a 409 means it changed since. */
+  agentModels: (provider: string, signal: AbortSignal) =>
+    request<AgentModel[]>(`/v1/agent/models/${encodeURIComponent(provider)}`, { signal }),
+  openRouterUsage: (signal: AbortSignal) => request<OpenRouterUsage>('/v1/agent/openrouter/usage', { signal }),
   instructions: () => request<AgentInstructions>('/v1/agent/instructions'),
   saveInstructions: (text: string, version: string) =>
     request<AgentInstructions>('/v1/agent/instructions', json('PUT', { text, version })),

@@ -7,10 +7,11 @@ import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-
 import { Easing, interpolate, useDerivedValue, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { AppColors, Numerals } from '@/constants/theme';
-import type { MonthPace } from '@/lib/ledger-db';
+import type { Budget, MonthPace } from '@/lib/ledger-db';
 import { useMoney } from '@/lib/privacy';
 import { homeCurrency } from '@/lib/settings';
 
+import { BudgetCard } from './budget-card';
 import { Money } from './ui';
 
 // The chart: the running totals above, the days' bars in a strip below.
@@ -27,8 +28,9 @@ const GAP = 2;
  * of the month goes as usual, and each day's spending below; touch and slide
  * along it to read any day.
  */
-export function MonthHero({ pace, onScrubbing }: { pace: MonthPace; onScrubbing: (active: boolean) => void }) {
+export function MonthHero({ pace, budget, onScrubbing }: { pace: MonthPace; budget?: Budget; onScrubbing: (active: boolean) => void }) {
   const cash = useMoney();
+  const limit = budget?.monthly && budget.elapsed ? budget.amount : undefined;
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -36,11 +38,14 @@ export function MonthHero({ pace, onScrubbing }: { pace: MonthPace; onScrubbing:
     const running: number[] = [];
     for (const amount of pace.days) running.push((running.at(-1) ?? 0) + amount);
     const total = running.at(-1) ?? 0;
-    const usual = pace.usual.length ? pace.usual : null;
-    const now = usual ? usual[pace.day - 1] : 0;
-    const end = usual ? usual[pace.length - 1] : 0;
-    return { running, spent: total, usual, usualNow: now, usualEnd: end, heading: usual ? total + end - now : total };
-  }, [pace]);
+    // The dotted guide is the target. Forecast the remaining days from history,
+    // not the target itself (or a large bill on the first day repeated 31 times).
+    const usual = limit ? Array.from({ length: pace.length }, (_, i) => limit * (i + 1) / pace.length) : pace.usual;
+    const forecast = pace.usual.length ? pace.usual : limit ? Array.from({ length: pace.length }, (_, i) => total * (i + 1) / pace.day) : [];
+    const projection = forecast.slice(pace.day - 1).map((v) => total + v - forecast[pace.day - 1]);
+    return { running, spent: total, usual: usual.length ? usual : null, usualNow: usual[pace.day - 1] ?? 0,
+      usualEnd: usual.at(-1) ?? 0, projection, heading: projection.at(-1) ?? total };
+  }, [pace, limit]);
   const chart = useMemo(() => (width ? draw(pace, numbers, width) : null), [pace, numbers, width]);
 
   const progress = useSharedValue(0);
@@ -83,7 +88,7 @@ export function MonthHero({ pace, onScrubbing }: { pace: MonthPace; onScrubbing:
     scrub(Gesture.Pan().activateAfterLongPress(220)),
   );
 
-  const status = paceLine(numbers, cash);
+  const status = paceLine(numbers, cash, limit ? 'budget pace' : 'your usual pace');
   const x = (index: number) => ((index + 0.5) / pace.length) * width;
   const todayX = x(pace.day - 1);
 
@@ -100,7 +105,7 @@ export function MonthHero({ pace, onScrubbing }: { pace: MonthPace; onScrubbing:
         <View style={styles.paceRow}>
           <Text style={styles.scrubText}>
             {cash.money(pace.days[day])} that day
-            {numbers.usual ? ` · usual by then ${cash.money(numbers.usual[day], homeCurrency(), 0)}` : ''}
+            {numbers.usual ? ` · ${limit ? 'budget' : 'usual'} by then ${cash.money(numbers.usual[day], homeCurrency(), 0)}` : ''}
           </Text>
         </View>
       )}
@@ -168,7 +173,7 @@ export function MonthHero({ pace, onScrubbing }: { pace: MonthPace; onScrubbing:
                 )}
               </Canvas>
               {numbers.usual ? (
-                <Text style={[styles.usualTag, { top: chart.usualTag }]}>usual</Text>
+                <Text style={[styles.usualTag, { top: chart.usualTag }]}>{limit ? 'budget' : 'usual'}</Text>
               ) : null}
             </>
           ) : null}
@@ -185,12 +190,13 @@ export function MonthHero({ pace, onScrubbing }: { pace: MonthPace; onScrubbing:
         </Text>
       </View>
 
-      {numbers.usual ? (
+      {numbers.usual && !limit ? (
         <View style={styles.stats}>
           <Stat label="On pace for" legend="heading" value={cash.money(numbers.heading, homeCurrency(), 0)} />
           <Stat label="A usual month" legend="usual" value={cash.money(numbers.usualEnd, homeCurrency(), 0)} />
         </View>
       ) : null}
+      {budget ? <BudgetCard budget={budget} projection={limit ? numbers.heading : undefined} /> : null}
     </View>
   );
 }
@@ -211,11 +217,11 @@ function Stat({ label, value, legend }: { label: string; value: string; legend: 
   );
 }
 
-type Numbers = { running: number[]; spent: number; usual: number[] | null; usualNow: number; usualEnd: number; heading: number };
+type Numbers = { running: number[]; spent: number; usual: number[] | null; usualNow: number; usualEnd: number; projection: number[]; heading: number };
 
 /** The chart's paths for a width: this month's line and its fill, the usual month's, where this one is heading, the day bars. */
 function draw(pace: MonthPace, numbers: Numbers, width: number) {
-  const { running, spent, usual, usualNow } = numbers;
+  const { running, spent, usual, projection } = numbers;
   const max = Math.max(1, spent, numbers.heading, numbers.usualEnd, ...running) * 1.04;
   const x = (index: number) => ((index + 0.5) / pace.length) * width;
   const y = (value: number) => BASE - (Math.max(0, value) / max) * (BASE - LINE_TOP);
@@ -234,7 +240,7 @@ function draw(pace: MonthPace, numbers: Numbers, width: number) {
     usualPath = smooth([origin, ...usual.map((value, index) => ({ x: x(index), y: y(value) }))]);
     if (pace.day < pace.length) {
       heading = smooth(
-        usual.slice(pace.day - 1).map((value, offset) => ({ x: x(pace.day - 1 + offset), y: y(spent + value - usualNow) })),
+        projection.map((value, offset) => ({ x: x(pace.day - 1 + offset), y: y(value) })),
       );
     }
     // The tag sits above the usual line's end, or below it when this month's heading is just above.
@@ -283,12 +289,12 @@ function smooth(points: { x: number; y: number }[]) {
 }
 
 /** "S$1,372 under your usual pace", in sage; over it, in coral. */
-function paceLine(numbers: Numbers, cash: ReturnType<typeof useMoney>) {
+function paceLine(numbers: Numbers, cash: ReturnType<typeof useMoney>, reference: string) {
   const { spent, usual, usualNow } = numbers;
   if (!usual) return { text: 'So far this month', color: AppColors.textSecondary, icon: null };
   const diff = spent - usualNow;
   if (Math.abs(diff) < Math.max(1, usualNow * 0.02)) {
-    return { text: 'Right on your usual pace', color: AppColors.textSecondary, icon: null };
+    return { text: `Right on ${reference}`, color: AppColors.textSecondary, icon: null };
   }
   const size = cash.hidden
     ? usualNow > 0
@@ -297,7 +303,7 @@ function paceLine(numbers: Numbers, cash: ReturnType<typeof useMoney>) {
     : cash.money(Math.abs(diff), homeCurrency(), 0);
   const under = diff < 0;
   return {
-    text: `${size ? `${size} ` : ''}${under ? 'under' : 'over'} your usual pace`.replace(/^./, (c) => c.toUpperCase()),
+    text: `${size ? `${size} ` : ''}${under ? 'under' : 'over'} ${reference}`.replace(/^./, (c) => c.toUpperCase()),
     color: under ? AppColors.positive : AppColors.danger,
     icon: under ? ('arrow-down' as const) : ('arrow-up' as const),
   };

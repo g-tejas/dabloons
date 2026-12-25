@@ -14,6 +14,7 @@ import { createWidget, type WidgetEnvironment } from 'expo-widgets';
 
 export type CategoriesWidgetProps = {
   monthLabel: string;
+  budgetLabel?: string;
   /** The largest categories this month, then "Other". */
   slices: {
     name: string;
@@ -74,7 +75,7 @@ const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvir
             {props.totalCompactLabel || '$0'}
           </Text>
           <Text modifiers={[font({ size: 10, weight: 'semibold' }), foregroundStyle(tertiary), lineLimit(1)]}>
-            {props.monthLabel ? props.monthLabel.slice(0, 3) : ''}
+            {props.budgetLabel || (props.monthLabel ? props.monthLabel.slice(0, 3) : '')}
           </Text>
         </VStack>
       </ZStack>

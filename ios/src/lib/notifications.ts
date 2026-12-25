@@ -109,8 +109,8 @@ Notifications.setNotificationHandler({
 });
 
 async function registerForPush() {
-  // Not when a script drives the simulator: the permission prompt would cover the screen.
-  if (Platform.OS !== 'ios' || simulatorArgument('DabloonsOpen')) return;
+  // The server sends to the production bundle's APNs topic, not the separate Dev app.
+  if (Platform.OS !== 'ios' || Application.applicationId === 'com.gtejas.dabloons.dev' || simulatorArgument('DabloonsOpen')) return;
   const current = await Notifications.getPermissionsAsync();
   const status =
     current.status === 'granted'
@@ -134,7 +134,11 @@ function openFromNotification(response: Notifications.NotificationResponse) {
   } else if (url === ALERTS_URL) {
     router.navigate('/(tabs)/(home)');
   } else if (typeof url === 'string') {
-    void Linking.openURL(url);
+    const chat = /^dabloons:\/\/chat\/([1-9]\d*)$/.exec(url);
+    if (chat) {
+      Notifications.clearLastNotificationResponse();
+      router.navigate({ pathname: '/(tabs)/(assistant)', params: { chatId: chat[1] } });
+    } else void Linking.openURL(url);
   }
 }
 

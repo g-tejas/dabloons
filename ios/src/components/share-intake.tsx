@@ -1,3 +1,4 @@
+import { applicationId } from 'expo-application';
 import { router } from 'expo-router';
 import { useShareIntent } from 'expo-share-intent';
 import { useEffect } from 'react';
@@ -13,7 +14,10 @@ import { shareFailed, shareIntoComposer } from '@/lib/composer-drafts';
  * foreground can be dropped.
  */
 export function ShareIntake() {
-  const { hasShareIntent, shareIntent, resetShareIntent, error } = useShareIntent();
+  // Dev has no share extension or App Group. Even resetting on background needs one.
+  const { hasShareIntent, shareIntent, resetShareIntent, error } = useShareIntent(
+    applicationId === 'com.gtejas.dabloons.dev' ? { disabled: true } : undefined,
+  );
 
   useEffect(() => {
     if (!hasShareIntent) return;

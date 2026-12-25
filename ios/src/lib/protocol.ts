@@ -38,6 +38,7 @@ export type ConnectorStatus = {
   name: string;
   label: string;
   description: string;
+  providers?: { id: string; label: string; ready: boolean; selected: boolean; model?: { id: string; name: string } }[];
   /** The user turned it on (servers from before the switch leave it out: on). */
   on?: boolean;
   /** On, and every required credential is set, so it runs. */
@@ -47,6 +48,7 @@ export type ConnectorStatus = {
   error: string | null;
   queued: number;
   running: boolean;
+  refresh?: 'idle' | 'busy';
   credentials: CredentialField[];
 };
 
@@ -62,6 +64,7 @@ export type ProtocolEvents = {
   onConnectors: (connectors: ConnectorStatus[]) => void;
   /** Every alert on the server; [] when all is well. */
   onAlerts: (alerts: ServerAlert[]) => void;
+  onUnread: (unread: Record<string, string>) => void;
   /** Connected or not; `closedBy` is set when the server closed it on purpose (4001: unpaired). */
   onConnection: (connected: boolean, closedBy?: { code: number; reason: string }) => void;
 };
@@ -143,6 +146,10 @@ export class DabloonsConnection {
   /** Turn a connector on or off; resolves when the server has done it. Not queued: needs a connection. */
   switchConnector(name: string, on: boolean): Promise<void> {
     return this.#connectorRequest('connector.switch', { name, on });
+  }
+
+  refreshConnector(name: string): Promise<void> {
+    return this.#connectorRequest('connector.refresh', { name });
   }
 
   #connectorRequest(type: string, data: Record<string, unknown>): Promise<void> {
@@ -240,6 +247,9 @@ export class DabloonsConnection {
       case 'connectors':
         this.#events.onConnectors(message.data as ConnectorStatus[]);
         return;
+      case 'unread':
+        this.#events.onUnread(message.data as Record<string, string>);
+        break;
       case 'alerts':
         this.#events.onAlerts(Array.isArray(message.data) ? (message.data as ServerAlert[]) : []);
         return;

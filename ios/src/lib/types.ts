@@ -58,6 +58,7 @@ export type LedgerMeta = {
   /** Hash of the journal files the database was built from. */
   version: string;
   loaded_at: string;
+  schema_version?: string;
   /** The home currency every value is in. */
   currency?: string;
   /** The settings the ledger was built with (JSON; lib/settings.ts). */
@@ -89,14 +90,21 @@ export type ChatMessage = {
   attachments?: ChatAttachment[];
 };
 
-/** The AI tab's one chat. */
+export type ChatSummary = { id: string; title: string; empty: boolean; pinned: boolean; running: boolean };
+
 export type ChatSession = {
-  /** The conversation; it changes when the chat is cleared. */
+  /** This device's selection in the server's shared chat history. */
   id: string;
-  /** The agent is still working on the last message. */
+  /** Shared ordering for HTTP replies and live frames. */
+  revision: number;
   running: boolean;
+  paused: boolean;
+  /** Steers waiting for the current tool round or answer to finish. */
+  queued: ChatMessage[];
   messages: ChatMessage[];
 };
+
+export type ChatAction = 'stop' | 'force';
 
 export type LiveTool = { id: string; name: string; status: string; detail?: string };
 

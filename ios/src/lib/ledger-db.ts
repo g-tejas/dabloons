@@ -342,7 +342,29 @@ export async function loadDayStats(db: SQLiteDatabase): Promise<DayStats> {
   return { days, maxSpend: rows[0]?.max_spend || 0, maxAmount: rows[0]?.max_amount || 0 };
 }
 
+export type Budget = {
+  start: string;
+  end: string; // exclusive
+  amount: number;
+  spent: number;
+  monthly: number;
+  days: number;
+  elapsed: number;
+};
+
+/** Include past periods for Explore and the next month for an upcoming goal. */
+export async function loadBudgets({ db, meta }: Ledger, today: string): Promise<Budget[]> {
+  if (Number(meta.schema_version ?? 0) < 5) return []; // Older cached snapshots.
+  return db.getAllAsync<Budget>(
+    `SELECT *, start=date(start,'start of month') AND end=date(start,'+1 month') AS monthly,
+            cast(julianday(end)-julianday(start) AS integer) AS days,
+            max(0,cast(julianday(min(end,date(?1,'+1 day')))-julianday(start) AS integer)) AS elapsed
+     FROM budget_status WHERE start <= date(?1,'+31 days') ORDER BY start`, today,
+  );
+}
+
 export type MonthSpend = {
+  budget?: Budget;
   /** Today's day of the month (1-based) and the month's length. */
   day: number;
   daysInMonth: number;
@@ -354,18 +376,21 @@ export type MonthSpend = {
   categories: { name: string; amount: number }[];
 };
 
-/** Reconciled spending for the expense widgets, as of `today` (YYYY-MM-DD). */
-export async function loadMonthSpend(db: SQLiteDatabase, today: string): Promise<MonthSpend> {
+/** Budget widgets use the same net expense postings as Home, including pending.
+ * Without a budget preserve the existing reconciled spending widgets. */
+export async function loadMonthSpend(db: SQLiteDatabase, today: string, budget?: Budget): Promise<MonthSpend> {
   const [days, categories] = await Promise.all([
     db.getAllAsync<{ date: string; spend: number }>(
-      `WITH ${LEDGER_CTES}
+      budget ? `SELECT date, sum(amount) AS spend FROM postings WHERE acct1='expenses'
+                AND date BETWEEN date(?1, 'start of month') AND ?1 GROUP BY date` : `WITH ${LEDGER_CTES}
        SELECT date, sum(spend) AS spend FROM txn
        WHERE mark <> '!' AND spend > 0 AND date BETWEEN date(?1, 'start of month', '-3 months') AND ?1
        GROUP BY date`,
       today,
     ),
     db.getAllAsync<{ name: string; amount: number }>(
-      `WITH ${LEDGER_CTES}
+      budget ? `SELECT substr(acct2,10) AS name, sum(amount) AS amount FROM postings WHERE acct1='expenses'
+                AND date BETWEEN date(?1, 'start of month') AND ?1 GROUP BY acct2 HAVING sum(amount)>0 ORDER BY amount DESC` : `WITH ${LEDGER_CTES}
        SELECT category AS name, sum(v) AS amount FROM pv
        WHERE root = 'expenses' AND v > 0 AND mark <> '!' AND date BETWEEN date(?1, 'start of month') AND ?1
        GROUP BY category ORDER BY amount DESC`,
@@ -385,7 +410,7 @@ export async function loadMonthSpend(db: SQLiteDatabase, today: string): Promise
     const date = Number(row.date.slice(8, 10)) - 1;
     if (index >= 0 && date < series[index].length) series[index][date] = row.spend;
   }
-  return { day, daysInMonth: months[3].days, thisMonth: series[3], previous: series.slice(0, 3), categories };
+  return { day, daysInMonth: months[3].days, thisMonth: series[3], previous: series.slice(0, 3), categories, budget };
 }
 
 /**
@@ -450,6 +475,7 @@ export async function loadBalanceTotals(db: SQLiteDatabase): Promise<BalanceTota
  * Spending is every expense posting, pending included, as hledger counts it.
  */
 export type HomeStats = {
+  budgets: Budget[];
   month: MonthPace;
   /** The last 30 days and the 30 before them (the chat's suggested question). */
   last30: { since: string; total: number; previous: number };
@@ -480,7 +506,7 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<HomeStats> {
+export async function loadHomeStats(db: SQLiteDatabase, today: string, budgets: Budget[]): Promise<HomeStats> {
   const [days, first, totals] = await Promise.all([
     db.getAllAsync<{ date: string; amount: number }>(
       `SELECT date, sum(amount) AS amount FROM postings
@@ -517,6 +543,7 @@ export async function loadHomeStats(db: SQLiteDatabase, today: string): Promise<
     .filter((m) => first?.date && `${m.key}-01` >= first.date)
     .map((m) => running(m.key, m.length));
   return {
+    budgets,
     month: {
       key: current.key,
       day,

@@ -65,6 +65,7 @@ export default example;
 | `credentials` | `[{ key, label, secret?, optional?, help?, env? }]`. Secret ones are write-only in the app. `env` names an environment variable that also provides it. |
 | `configure(values)` | Credential values → the config the other hooks get (default: the values). |
 | `everyMinutes` | Poll interval. It also runs at startup. |
+| `manualRefresh` | Set `true` to show a refresh icon in Settings while enabled. Runs the same sync without restarting the connector or resetting the timer. |
 | `watch(config, wake, ctx)` | Push from the source: call `wake()` on news; return a stop function. |
 | `fetch(config, cursor, ctx)` | `{ items, cursor }`: new items, oldest first, and the cursor after them. Items must be JSON (they wait on disk). Throw on errors; the app shows the message. |
 | `key(item)` | A stable ID; seen keys are dropped. |

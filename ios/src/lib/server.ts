@@ -49,6 +49,7 @@ function save(next: Server | null) {
   state = next;
   if (next) Storage.setItemSync(KEY, JSON.stringify(next));
   else Storage.removeItemSync(KEY);
+  syncShortcutServer();
   listeners.forEach((listener) => listener());
 }
 
@@ -81,6 +82,21 @@ export function serverKey(url: string): string {
 const tokenKey = (url: string) => `token.lock.${serverKey(url)}`;
 const oldTokenKey = (url: string) => `token.${serverKey(url)}`;
 const TOKEN_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+
+// App Intents can run without React Native. Point Swift at this pairing's
+// existing Keychain item, including on the first launch after an upgrade.
+function syncShortcutServer() {
+  const pointer = state?.deviceId && serverToken()
+    ? JSON.stringify({ url: state.url, deviceId: state.deviceId, tokenKey: tokenKey(state.url) }) : '';
+  try {
+    if (SecureStore.getItem('shortcuts.server') !== pointer) {
+      SecureStore.setItem('shortcuts.server', pointer, TOKEN_OPTIONS);
+    }
+  } catch {
+    // A locked Keychain must not prevent the app from starting.
+  }
+}
+syncShortcutServer();
 
 /** This device's token for the server, or null when it is not paired. */
 export function serverToken(): string | null {

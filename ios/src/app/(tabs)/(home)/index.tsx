@@ -101,7 +101,7 @@ export default function HomeScreen() {
           ) : (
             <>
               <Animated.View entering={FadeInDown.duration(450)}>
-                <MonthHero onScrubbing={setScrubbing} pace={home.month} />
+                <MonthHero budget={home.budgets.find((b) => b.end > now)} onScrubbing={setScrubbing} pace={home.month} />
               </Animated.View>
 
               {staged.length ? (

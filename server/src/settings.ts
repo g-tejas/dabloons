@@ -15,7 +15,7 @@
  *   names     a display name per account, by exact name, for the app and
  *             push notifications; an account without one shows as written.
  *             An emoji for an account goes at the start of its name.
- *   model     the agent's model, an OpenRouter model ID (applies to its
+ *   model     the agent's OpenAI, Anthropic or OpenRouter model ID (used on its
  *             next request)                                           "openai/gpt-6.1-terra"
  *   connectors  the connectors that are on, by name (file name without
  *             .ts); the rest stay off. Kept apart from the settings above:
@@ -205,7 +205,7 @@ function validate(value: unknown): Partial<Settings> {
     out.salary = input.salary.trim();
   }
   if (input.model !== undefined) {
-    if (typeof input.model !== "string" || !/^[\w.~/:-]{1,120}$/.test(input.model.trim())) throw new SettingsError("model must be an OpenRouter model ID like openai/gpt-6.1-terra");
+    if (typeof input.model !== "string" || !/^[\w.~/:-]{1,120}$/.test(input.model.trim())) throw new SettingsError("model must be a model ID like openai/gpt-6.1-terra");
     out.model = input.model.trim();
   }
   if (input.groups !== undefined) {

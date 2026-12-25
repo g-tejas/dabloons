@@ -1,7 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
@@ -21,8 +19,6 @@ import {
 } from 'react-native';
 import Animated, {
   Easing,
-  FadeInDown,
-  FadeOutDown,
   interpolate,
   runOnJS,
   useAnimatedRef,
@@ -32,13 +28,16 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BorderBeam } from '@/components/assistant/border-beam';
+import { ChatDrawer, confirmDelete } from '@/components/assistant/chat-drawer';
+import { ChatIcon } from '@/components/assistant/chat-icon';
+import type { SendReply } from '@/components/assistant/interactive-reply';
 import { Markdown, Prose } from '@/components/assistant/markdown';
 import { PhotoViewer } from '@/components/assistant/photo-viewer';
+import { useChat } from '@/components/assistant/use-chat';
 import { AppColors } from '@/constants/theme';
-import { attachmentSource, dabloonsApi } from '@/lib/api';
+import { attachmentSource } from '@/lib/api';
 import {
   choosePhotos,
   chooseFiles,
@@ -47,26 +46,24 @@ import {
   MAX_ATTACHMENTS,
   takePhoto,
 } from '@/lib/attachments';
-import { followChat } from '@/lib/chat-stream';
 import {
   composerFocused,
   setComposerDrafts as setDrafts,
+  setComposerText as setInput,
   shareErrorShown,
   useComposerDrafts,
 } from '@/lib/composer-drafts';
 import { useSpendRows } from '@/lib/spend-tree';
-import type { ChatAttachment, ChatMessage, ChatSession, LiveFrame } from '@/lib/types';
+import type { ChatAttachment, ChatMessage, LiveFrame } from '@/lib/types';
 import { useDabloons } from '@/state/dabloons';
 
-/** How far past the end of the chat to pull before releasing clears it. */
+/** How far past the end to pull before offering to delete this chat. */
 const CLEAR_PULL = 84;
-const UNDO_MS = 5000;
 
 /**
- * The AI tab: one ongoing chat with the ledger agent. While it works, the
+ * The AI tab: the selected chat with the ledger agent. While it works, the
  * composer's border carries a moving rainbow and a single quiet line says
- * what it is doing; answers stream in as markdown. Pulling up past the end
- * of the chat and releasing clears it, with a few seconds to undo. The +
+ * what it is doing; answers stream in as markdown. The +
  * in the composer attaches a photo (camera or library) or a file; photos and
  * files shared from another app's share sheet land there too. Text selects
  * like any iOS text (handles and all); the button under an answer shares all
@@ -75,19 +72,12 @@ const UNDO_MS = 5000;
  */
 export function AssistantChatScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
-  const [chat, setChat] = useState<ChatSession | null>(null);
-  const [live, setLive] = useState<LiveFrame | null>(null);
-  const [input, setInput] = useState('');
-  // Kept in a store so files shared from another app reach the composer (lib/composer-drafts.ts).
-  const { drafts, focusPending, error: shareError } = useComposerDrafts();
+  const model = useChat();
+  const { chat, live, outgoing, send, retry, dismiss, control, controlling, error, setError, connectionError } = model;
+  const { text: input, drafts, focusPending, error: shareError } = useComposerDrafts();
   const [attaching, setAttaching] = useState(false);
-  const [pending, setPending] = useState<ChatMessage | null>(null);
-  const [sending, setSending] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Bumped when the chat is cleared or restored: the live stream follows one conversation.
-  const [generation, setGeneration] = useState(0);
-  const [undoVisible, setUndoVisible] = useState(false);
+  const submitted = useRef<string | null>(null);
   const [armed, setArmed] = useState(false);
   const inputRef = useRef<TextInput>(null);
 
@@ -102,87 +92,57 @@ export function AssistantChatScreen() {
     };
   }, []);
 
-  // Load the chat, then follow its live stream (messages, the answer as it is written, tool steps).
-  useEffect(() => {
-    const controller = new AbortController();
-    dabloonsApi
-      .chat()
-      .then((next) => {
-        if (!controller.signal.aborted) setChat((current) => (current?.id === next.id ? current : next));
-      })
-      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load the chat'));
-    void followChat((frame) => {
-      if (controller.signal.aborted) return;
-      setChat(frame.session);
-      setLive(frame.live);
-      setError(null);
-    }, controller.signal);
-    return () => controller.abort();
-  }, [generation]);
-
-  useEffect(() => {
-    if (!undoVisible) return;
-    const timer = setTimeout(() => setUndoVisible(false), UNDO_MS);
-    return () => clearTimeout(timer);
-  }, [undoVisible, generation]);
-
-  const thinking = sending || Boolean(chat?.running);
-  // A soft tick when the agent finishes an answer.
+  const ready = Boolean(chat) && !model.changing;
   const running = Boolean(chat?.running);
-  const wasRunning = useRef(running);
+  const queued = chat?.queued ?? [];
+  const uploads = outgoing.filter((item) => !item.error);
+  const steer = running || uploads.length > 1 ? uploads.at(-1)?.message.id : undefined;
+  const forceId = steer ?? queued.at(-1)?.id;
+  const thinking = running && !connectionError;
+  // A soft tick when the agent finishes an answer.
+  const wasRunning = useRef<string | null>(null);
   useEffect(() => {
-    if (wasRunning.current && !running) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
-    wasRunning.current = running;
-  }, [running]);
-  const streaming = thinking && live?.text ? live.text : '';
-  const messages = useMemo(() => [...(chat?.messages ?? []), ...(pending ? [pending] : [])], [chat?.messages, pending]);
-  const canClear = messages.length > 0 && !thinking;
-  // A failed share's reason shows in the error line until the next message.
-  const shownError = error ?? shareError;
+    if (wasRunning.current === chat?.id && !running && !chat?.paused) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+    wasRunning.current = running ? chat?.id ?? null : null;
+  }, [running, chat?.id, chat?.paused]);
+  const streaming = running && live?.text ? live.text : '';
+  const messages = chat?.messages ?? [];
+  const replyTarget = ready && !running && !chat?.paused && !queued.length && !outgoing.length ? messages.at(-1)?.id : undefined;
+  const canClear = ready && messages.length > 0 && !running && !controlling && !outgoing.length;
+  const shownError = error ?? shareError ?? connectionError;
 
-  // After a share the message box takes focus, once it can be typed in (the chat loaded, no answer running).
+  // A share can steer a running answer, too. Streaming frames must not reset the focus timer.
   useEffect(() => {
-    if (!focusPending || !chat || thinking) return;
+    if (!focusPending || !ready) return;
     const timer = setTimeout(() => {
       inputRef.current?.focus();
       composerFocused();
     }, 350);
     return () => clearTimeout(timer);
-  }, [focusPending, chat, thinking]);
+  }, [focusPending, ready]);
 
-  const send = useCallback(
-    async (text: string) => {
-      const content = text.trim();
-      const files = drafts;
-      if ((!content && !files.length) || thinking || !chat) return;
-      setInput('');
-      setDrafts([]);
-      setUndoVisible(false);
-      setPending({
-        id: `local_${Date.now()}`,
-        role: 'user',
-        content,
-        created_at: new Date().toISOString(),
-        attachments: files.map(({ key, name, mimeType, size, uri }) => ({ id: key, name, mimeType, size, uri })),
-      });
-      setSending(true);
-      setError(null);
-      shareErrorShown();
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      try {
-        setChat(await dabloonsApi.sendChatMessage(content, files.map(({ name, mimeType, data }) => ({ name, mimeType, data }))));
-      } catch (cause) {
-        setInput(content);
-        setDrafts(files);
-        setError(cause instanceof Error ? cause.message : 'The assistant could not reply');
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      } finally {
-        setPending(null);
-        setSending(false);
-      }
-    },
-    [chat, drafts, thinking],
-  );
+  // Two Return events can reach JS before the cleared field has rendered.
+  useEffect(() => {
+    submitted.current = null;
+  }, [input, drafts, chat?.id]);
+
+  const submit = (text: string) => {
+    if (!chat || !ready || attaching) return;
+    const content = text.trim();
+    if (submitted.current || (!content && !drafts.length)) {
+      const id = submitted.current ?? forceId;
+      if (id) control('force', id);
+      return;
+    }
+    const sent = send(content, drafts);
+    if (!sent) return;
+    submitted.current = sent;
+    inputRef.current?.clear();
+    setInput(chat.id, '');
+    setDrafts([]);
+    shareErrorShown();
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
 
   const attach = useCallback(
     async (pick: () => Promise<DraftAttachment[]>) => {
@@ -199,7 +159,7 @@ export function AssistantChatScreen() {
         setAttaching(false);
       }
     },
-    [],
+    [setError],
   );
 
   // The usual iOS choice: camera, photo library or Files.
@@ -227,34 +187,13 @@ export function AssistantChatScreen() {
     }
   }, [attach, drafts.length]);
 
-  const replaceChat = useCallback((next: ChatSession) => {
-    setChat(next);
-    setLive(null);
-    setError(null);
-    setGeneration((value) => value + 1);
-  }, []);
+  const clearChat = () => {
+    if (!canClear || !chat) return;
+    const title = model.sessions?.find((row) => row.id === chat.id)?.title ?? 'This chat';
+    confirmDelete(chat.id, title, model.deleteChat);
+  };
 
-  const clearChat = useCallback(async () => {
-    try {
-      replaceChat(await dabloonsApi.clearChat());
-      setUndoVisible(true);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not clear the chat');
-    }
-  }, [replaceChat]);
-
-  const undoClear = useCallback(async () => {
-    setUndoVisible(false);
-    try {
-      replaceChat(await dabloonsApi.undoClearChat());
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not bring the chat back');
-    }
-  }, [replaceChat]);
-
-  // Pull up past the end of the chat: the hint arms at CLEAR_PULL, releasing there clears.
+  // A pull can only open the confirmation, never delete on its own.
   const pull = useSharedValue(0);
   const armedValue = useSharedValue(false);
   const clearable = useSharedValue(false);
@@ -287,103 +226,99 @@ export function AssistantChatScreen() {
     opacity: interpolate(pull.value, [16, CLEAR_PULL * 0.7], [0, 1], 'clamp'),
   }));
 
-  const canSend = Boolean(input.trim() || drafts.length) && !thinking && !attaching && Boolean(chat);
-  const canAttach = !thinking && !attaching && Boolean(chat) && drafts.length < MAX_ATTACHMENTS;
+  const hasDraft = Boolean(input.trim() || drafts.length);
+  // Stop leaves queued messages intact. The normal send arrow can send them when idle.
+  const sendQueued = !hasDraft && Boolean(forceId);
+  const force = running && sendQueued;
+  const canSend = ready && !attaching && (hasDraft || (sendQueued && !controlling));
+  const canAttach = ready && !attaching && drafts.length < MAX_ATTACHMENTS;
 
   return (
     <View style={styles.screen}>
-      <SafeAreaView edges={['top']} style={styles.fill}>
-        <View style={styles.header}>
-          <View style={styles.headerSide} />
-          <Text accessibilityRole="header" style={styles.headerTitle}>
-            Assistant
-          </Text>
-          <View style={styles.headerSide}>
-            <Pressable
-              accessibilityHint="What the agent follows when it keeps your ledger"
-              accessibilityLabel="Agent instructions"
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                router.push('/instructions');
-              }}
-              style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}>
-              <Ionicons color={AppColors.text} name="book-outline" size={18} />
-            </Pressable>
-          </View>
-        </View>
+      <ChatDrawer attaching={attaching} focus={() => requestAnimationFrame(() => inputRef.current?.focus())} hasDraft={hasDraft} model={model}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
-          {!chat && !error ? (
+          {!chat && !shownError ? (
             <View style={styles.center}>
               <ActivityIndicator color={AppColors.textSecondary} />
             </View>
           ) : (
             <View style={styles.fill}>
               <Animated.ScrollView
+                key={chat?.id}
                 alwaysBounceVertical
                 contentContainerStyle={styles.messages}
                 keyboardDismissMode="interactive"
                 keyboardShouldPersistTaps="handled"
-                onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+                onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: running || outgoing.length > 0 })}
                 onScroll={onScroll}
                 ref={scrollRef}
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}>
-                {!messages.length && !thinking ? (
+                {!messages.length && !running && !outgoing.length && !queued.length ? (
                   <View style={styles.welcome}>
-                    <Text style={styles.welcomeTitle}>Ask about your money</Text>
-                    <Text style={styles.welcomeCopy}>Spending, balances, or a transaction to add.</Text>
-                    <Suggestions disabled={!chat} onPick={(question) => void send(question)} />
+                    <Text style={styles.welcomeTitle}>What’s on your mind?</Text>
+                    <Text style={styles.welcomeCopy}>Ask about your money</Text>
+                    <Suggestions disabled={!ready || attaching || hasDraft} onPick={submit} />
                   </View>
                 ) : null}
 
                 {messages.map((message) => (
-                  <Message key={message.id} message={message} />
+                  <Message
+                    key={`${chat?.id}:${message.id}`}
+                    message={message}
+                    onReply={message.id === replyTarget ? (reply) => send(reply, [], message.id) : undefined}
+                  />
                 ))}
                 {streaming ? <Message live message={{ id: 'streaming', role: 'assistant', content: streaming, created_at: '' }} /> : null}
                 {thinking ? <Status text={activityLabel(live, Boolean(streaming))} /> : null}
+                {queued.map((message) => (
+                  <View key={message.id} style={styles.delivery}>
+                    <Message message={message} />
+                    <Text style={[styles.status, styles.deliveryLabel]}>Queued</Text>
+                  </View>
+                ))}
+                {outgoing.map((item) => (
+                  <View key={item.message.id} style={styles.delivery}>
+                    <Message message={item.message} />
+                    {item.error ? (
+                      <View style={styles.error}>
+                        <Text style={styles.errorText}>{item.error}</Text>
+                        <Pressable accessibilityLabel="Retry sending message" accessibilityRole="button" hitSlop={8} onPress={() => retry(item)}>
+                          <Text style={styles.toastAction}>Retry</Text>
+                        </Pressable>
+                        <Pressable accessibilityLabel="Discard unsent message" accessibilityRole="button" hitSlop={8} onPress={() => dismiss(item.message.id)}>
+                          <ChatIcon color={AppColors.textSecondary} name="close" size={16} />
+                        </Pressable>
+                      </View>
+                    ) : <Text style={[styles.status, styles.deliveryLabel]}>Sending…</Text>}
+                  </View>
+                ))}
 
                 {shownError ? (
                   <View style={styles.error}>
-                    <Ionicons color={AppColors.danger} name="alert-circle-outline" size={16} />
+                    <ChatIcon color={AppColors.danger} name="alert-circle-outline" size={16} />
                     <Text style={styles.errorText}>{shownError}</Text>
                   </View>
                 ) : null}
               </Animated.ScrollView>
 
               <Animated.View pointerEvents="none" style={[styles.pullHint, hintStyle]}>
-                <Ionicons
+                <ChatIcon
                   color={armed ? AppColors.text : AppColors.textTertiary}
                   name={armed ? 'trash-outline' : 'arrow-up'}
                   size={15}
                 />
                 <Text style={[styles.pullHintText, armed && styles.pullHintArmed]}>
-                  {armed ? 'Release to clear chat' : 'Pull to clear chat'}
+                  {armed ? 'Release to confirm deletion' : 'Pull to delete chat'}
                 </Text>
               </Animated.View>
             </View>
           )}
 
           <View style={[styles.composerArea, { paddingBottom: keyboardVisible ? 8 : 92 }]}>
-            {undoVisible ? (
-              <Animated.View entering={FadeInDown.duration(220)} exiting={FadeOutDown.duration(180)} style={styles.toastRow}>
-                <View style={styles.toast}>
-                  <Text style={styles.toastText}>Chat cleared</Text>
-                  <Pressable
-                    accessibilityLabel="Undo clearing the chat"
-                    accessibilityRole="button"
-                    hitSlop={10}
-                    onPress={() => void undoClear()}
-                    style={({ pressed }) => pressed && styles.pressed}>
-                    <Text style={styles.toastAction}>Undo</Text>
-                  </Pressable>
-                </View>
-              </Animated.View>
-            ) : null}
             <BorderBeam active={thinking} borderRadius={25} colorVariant="colorful" size="line" strength={0.7} style={styles.beam}>
               <ComposerSurface>
-                {drafts.length ? (
+                {chat && drafts.length ? (
                   <Drafts drafts={drafts} onRemove={(key) => setDrafts((current) => current.filter((draft) => draft.key !== key))} />
                 ) : null}
                 <View style={styles.composerRow}>
@@ -398,41 +333,63 @@ export function AssistantChatScreen() {
                     {attaching ? (
                       <ActivityIndicator color={AppColors.textSecondary} size="small" />
                     ) : (
-                      <Ionicons color={AppColors.text} name="add" size={26} />
+                      <ChatIcon color={AppColors.text} name="add" size={21} />
                     )}
                   </Pressable>
                   <TextInput
+                    key={chat?.id}
                     ref={inputRef}
                     accessibilityLabel="Message dabloons"
-                    editable={!thinking && Boolean(chat)}
+                    editable={ready}
+                    enablesReturnKeyAutomatically={false}
                     maxLength={4000}
                     multiline
-                    onChangeText={setInput}
-                    placeholder={thinking ? 'Working…' : 'Message'}
+                    onChangeText={(text) => { if (chat) setInput(chat.id, text); }}
+                    onSubmitEditing={({ nativeEvent }) => submit(nativeEvent.text)}
+                    returnKeyType="send"
+                    submitBehavior="submit"
+                    placeholder={running && !force ? 'Add a message' : 'Message'}
                     placeholderTextColor={AppColors.textTertiary}
                     style={styles.input}
-                    value={input}
+                    value={chat ? input : ''}
                   />
-                  <Pressable
-                    accessibilityLabel="Send message"
-                    accessibilityRole="button"
-                    disabled={!canSend}
-                    onPress={() => void send(input)}
-                    style={({ pressed }) => [styles.send, !canSend && styles.sendDisabled, pressed && canSend && styles.pressed]}>
-                    <Ionicons color={AppColors.accentText} name="arrow-up" size={19} />
-                  </Pressable>
+                  {running ? (
+                    <Pressable
+                      accessibilityLabel="Stop response"
+                      accessibilityRole="button"
+                      disabled={Boolean(controlling)}
+                      onPress={() => control('stop')}
+                      style={({ pressed }) => [styles.send, pressed && styles.pressed]}>
+                      <View style={styles.stopIcon} />
+                    </Pressable>
+                  ) : null}
+                  {hasDraft || force || !running ? (
+                    <Pressable
+                      accessibilityLabel={sendQueued ? 'Send queued messages now' : running ? 'Queue message' : 'Send message'}
+                      accessibilityHint={force ? 'Interrupts this answer and uses all queued messages' : running ? 'Press Send again to interrupt and send now' : undefined}
+                      accessibilityRole="button"
+                      disabled={!canSend}
+                      onPress={() => submit(input)}
+                      style={({ pressed }) => [styles.send, running && styles.afterControl, force && styles.force, !canSend && styles.sendDisabled, pressed && canSend && styles.pressed]}>
+                      {force ? (
+                        <Text style={styles.forceText}>{controlling === 'force' ? 'Sending…' : 'Send now'}</Text>
+                      ) : (
+                        <ChatIcon color={canSend ? AppColors.accentText : AppColors.textSecondary} name="arrow-up" size={19} />
+                      )}
+                    </Pressable>
+                  ) : null}
                 </View>
               </ComposerSurface>
             </BorderBeam>
           </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </ChatDrawer>
     </View>
   );
 }
 
 /** A message; under a finished answer, a button shares all of it (`live`: the answer still being written). */
-function Message({ message, live = false }: { message: ChatMessage; live?: boolean }) {
+function Message({ message, live = false, onReply }: { message: ChatMessage; live?: boolean; onReply?: SendReply }) {
   if (message.role === 'user') {
     return (
       <View style={styles.userRow}>
@@ -447,7 +404,7 @@ function Message({ message, live = false }: { message: ChatMessage; live?: boole
   }
   return (
     <View style={styles.answer}>
-      <Markdown text={message.content} />
+      <Markdown text={message.content} onReply={onReply} />
       {live || !message.content ? null : (
         <Pressable
           accessibilityLabel="Copy or share this answer"
@@ -455,17 +412,17 @@ function Message({ message, live = false }: { message: ChatMessage; live?: boole
           hitSlop={10}
           onPress={() => shareMessage(message.content)}
           style={({ pressed }) => [styles.share, pressed && styles.pressed]}>
-          <Ionicons color={AppColors.textTertiary} name="share-outline" size={16} />
+          <ChatIcon color={AppColors.textTertiary} name="share-outline" size={16} />
         </Pressable>
       )}
     </View>
   );
 }
 
-/** The share sheet (it has Copy) with a message's text; charts are left out. */
+/** Share only the prose, not the source of charts or controls. */
 function shareMessage(content: string) {
   const text = content
-    .replace(/```html[\s\S]*?(?:```|$)/gi, '')
+    .replace(/(`{3,}|~{3,})[ \t]*(?:html|ui)\b[\s\S]*?(?:\1|$)/gi, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if (!text) return;
@@ -473,25 +430,35 @@ function shareMessage(content: string) {
   void Share.share({ message: text });
 }
 
-/** The questions an empty chat offers; a tap asks one. */
+/** One ledger question at a time. Keep the card compact when the keyboard opens. */
 function Suggestions({ disabled, onPick }: { disabled: boolean; onPick: (question: string) => void }) {
-  const suggestions = useSuggestions();
+  const questions = useSuggestions();
+  const [index, setIndex] = useState(0);
+  const question = questions[index];
+  const icon = (['pie-chart-outline', 'bar-chart-outline', 'trending-up-outline'] as const)[index];
+  const title = ['Spending check-in', 'Monthly breakdown', 'Net worth'][index];
   return (
     <View style={styles.suggestions}>
-      {suggestions.map((suggestion) => (
+      <View style={styles.cardBehind} />
+      <View style={styles.suggestion}>
         <Pressable
-          accessibilityHint="Asks this"
-          accessibilityRole="button"
-          disabled={disabled}
-          key={suggestion}
+          accessibilityHint="Send this question" accessibilityLabel={question} accessibilityRole="button"
+          disabled={disabled} onPress={() => onPick(question)}
+          style={({ pressed }) => [styles.ask, (pressed || disabled) && styles.pressed]}>
+          <ChatIcon color={AppColors.positive} name={icon} size={25} />
+          <View style={styles.fill}>
+            <Text style={styles.suggestionTitle}>{title}</Text>
+            <Text numberOfLines={2} style={styles.suggestionText}>{question}</Text>
+          </View>
+        </Pressable>
+        <Pressable accessibilityLabel="Next suggestion" accessibilityRole="button" style={styles.next}
           onPress={() => {
             void Haptics.selectionAsync();
-            onPick(suggestion);
-          }}
-          style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
-          <Text style={styles.suggestionText}>{suggestion}</Text>
+            setIndex((current) => (current + 1) % questions.length);
+          }}>
+          <ChatIcon name="sync-outline" color={AppColors.textSecondary} size={17} />
         </Pressable>
-      ))}
+      </View>
     </View>
   );
 }
@@ -585,7 +552,7 @@ function Drafts({ drafts, onRemove }: { drafts: DraftAttachment[]; onRemove: (ke
             hitSlop={8}
             onPress={() => onRemove(draft.key)}
             style={({ pressed }) => [styles.draftRemove, pressed && styles.pressed]}>
-            <Ionicons color={AppColors.text} name="close" size={13} />
+            <ChatIcon color={AppColors.text} name="close" size={11} />
           </Pressable>
         </View>
       ))}
@@ -598,7 +565,7 @@ function FileChip({ name, mimeType, size }: { name: string; mimeType: string; si
   return (
     <View accessibilityLabel={`File ${name}, ${fileSize(size)}`} accessible style={styles.fileChip}>
       <View style={styles.fileIcon}>
-        <Ionicons color={AppColors.text} name={icon} size={18} />
+        <ChatIcon color={AppColors.text} name={icon} size={18} />
       </View>
       <View style={styles.fileCopy}>
         <Text numberOfLines={1} style={styles.fileName}>
@@ -654,33 +621,20 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: AppColors.background, flex: 1 },
   fill: { flex: 1 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
-  header: { alignItems: 'center', flexDirection: 'row', height: 52, paddingHorizontal: 16 },
-  headerSide: { alignItems: 'flex-end', width: 36 },
-  headerTitle: { color: AppColors.text, flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
-  headerButton: {
-    alignItems: 'center',
-    backgroundColor: AppColors.surfaceElevated,
-    borderColor: AppColors.border,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 36,
-    justifyContent: 'center',
-    width: 36,
-  },
   messages: { flexGrow: 1, gap: 22, paddingBottom: 20, paddingHorizontal: 20, paddingTop: 16 },
-  welcome: { flex: 1, gap: 8, justifyContent: 'center', minHeight: 420, paddingHorizontal: 12 },
-  welcomeTitle: { color: AppColors.text, fontSize: 26, fontWeight: '700', letterSpacing: -0.6, textAlign: 'center' },
-  welcomeCopy: { color: AppColors.textTertiary, fontSize: 15, textAlign: 'center' },
-  suggestions: { alignItems: 'center', gap: 8, marginTop: 28 },
+  welcome: { flex: 1, gap: 6, justifyContent: 'center', minHeight: 215 },
+  welcomeTitle: { color: AppColors.text, fontSize: 21, fontWeight: '500', letterSpacing: -0.4, textAlign: 'center' },
+  welcomeCopy: { color: AppColors.textSecondary, fontSize: 18, textAlign: 'center' },
+  suggestions: { marginTop: 20, alignSelf: 'center', width: '100%', maxWidth: 460 },
+  cardBehind: { position: 'absolute', bottom: -8, left: 10, right: 10, height: 40, backgroundColor: AppColors.surface, borderRadius: 22 },
   suggestion: {
-    backgroundColor: AppColors.surface,
-    borderColor: AppColors.border,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    alignItems: 'center', backgroundColor: AppColors.surfaceElevated, borderColor: AppColors.border,
+    borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', paddingRight: 4,
   },
-  suggestionText: { color: AppColors.textSecondary, fontSize: 15, textAlign: 'center' },
+  ask: { alignItems: 'center', flexDirection: 'row', flex: 1, gap: 14, paddingLeft: 17, paddingVertical: 13 },
+  next: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  suggestionTitle: { color: AppColors.text, fontWeight: '600', fontSize: 15, marginBottom: 3 },
+  suggestionText: { color: AppColors.textSecondary, fontSize: 14, lineHeight: 19 },
   userRow: { alignItems: 'flex-end', gap: 6 },
   answer: { gap: 10 },
   share: { alignSelf: 'flex-start', paddingVertical: 2 },
@@ -720,6 +674,8 @@ const styles = StyleSheet.create({
   fileSize: { color: AppColors.textTertiary, fontSize: 12 },
   userBubble: { backgroundColor: AppColors.accent, borderBottomRightRadius: 7, borderRadius: 21, maxWidth: '84%', paddingHorizontal: 15, paddingVertical: 11 },
   userText: { color: AppColors.accentText, fontSize: 15, lineHeight: 21 },
+  delivery: { gap: 5 },
+  deliveryLabel: { textAlign: 'right', paddingRight: 4 },
   status: { color: AppColors.textSecondary, fontSize: 13, fontWeight: '500' },
   error: { alignItems: 'center', backgroundColor: AppColors.dangerSoft, borderRadius: 14, flexDirection: 'row', gap: 8, padding: 12 },
   errorText: { color: AppColors.danger, flex: 1, fontSize: 13, lineHeight: 18 },
@@ -737,19 +693,6 @@ const styles = StyleSheet.create({
   pullHintText: { color: AppColors.textTertiary, fontSize: 13, fontWeight: '600' },
   pullHintArmed: { color: AppColors.text },
   composerArea: { paddingHorizontal: 12, paddingTop: 8 },
-  toastRow: { alignItems: 'center', marginBottom: 10 },
-  toast: {
-    alignItems: 'center',
-    backgroundColor: AppColors.surfaceElevated,
-    borderColor: AppColors.border,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    gap: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-  },
-  toastText: { color: AppColors.textSecondary, fontSize: 14, fontWeight: '500' },
   toastAction: { color: AppColors.text, fontSize: 14, fontWeight: '700' },
   beam: { width: '100%' },
   composer: { borderRadius: 25, minHeight: 52, overflow: 'hidden', padding: 6 },
@@ -759,6 +702,10 @@ const styles = StyleSheet.create({
   composerFallback: { backgroundColor: AppColors.surface, borderColor: AppColors.border, borderWidth: StyleSheet.hairlineWidth },
   input: { color: AppColors.text, flex: 1, fontSize: 16, lineHeight: 21, maxHeight: 112, minHeight: 40, paddingBottom: 9, paddingLeft: 4, paddingTop: 9 },
   send: { alignItems: 'center', backgroundColor: AppColors.accent, borderRadius: 20, height: 40, justifyContent: 'center', width: 40 },
+  stopIcon: { backgroundColor: AppColors.accentText, borderRadius: 3, height: 14, width: 14 },
+  afterControl: { marginLeft: 4 },
+  force: { paddingHorizontal: 12, width: 'auto' },
+  forceText: { color: AppColors.accentText, fontSize: 14, fontWeight: '600' },
   sendDisabled: { backgroundColor: AppColors.surfaceElevated, opacity: 0.55 },
   pressed: { opacity: 0.6, transform: [{ scale: 0.97 }] },
 });

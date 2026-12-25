@@ -1,6 +1,6 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { router, useSegments } from 'expo-router';
-import { useMemo } from 'react';
+import { createContext, useMemo, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { tabBarController } from '@/components/compact-tab-controller';
@@ -53,25 +53,27 @@ const TAB_ITEMS: NativeCompactTabBarItem[] = [
   },
 ];
 
+/** The history drawer covers the whole AI tab, including the floating native bar. */
+export const ChatDrawerVisibility = createContext<(visible: boolean) => void>(() => {});
+
 export default function AppTabs() {
+  const [historyVisible, setHistoryVisible] = useState(false);
   const segments = useSegments();
   const scheme = useColorScheme();
   const colors = Colors[scheme];
   const compact = tabBarController.useCompact();
-  // A dot on Review while anything waits there.
-  const waiting = useDabloons().staged.length;
-  const items = useMemo(
-    () =>
-      TAB_ITEMS.map((item) =>
-        item.key === 'review' && waiting
-          ? { ...item, accessibilityLabel: `Review tab, ${waiting} to review`, badge: true }
-          : item,
-      ),
-    [waiting],
-  );
+  const { staged, unreadChats } = useDabloons();
+  const waiting = staged.length;
+  const unread = Object.keys(unreadChats).length;
+  const items = useMemo(() => TAB_ITEMS.map((item) => {
+    if (item.key === 'review' && waiting) return { ...item, accessibilityLabel: `Review tab, ${waiting} to review`, badge: true };
+    if (item.key === 'assistant' && unread) return { ...item, accessibilityLabel: `AI chat tab, ${unread} unread`, badge: true };
+    return item;
+  }), [waiting, unread]);
   const selectedIndex = segmentIndex(segments);
   const routeSegments = segments.map(String);
   const hidesCompactTabBar =
+    (historyVisible && routeSegments.includes('(assistant)')) ||
     routeSegments.includes('queue') ||
     routeSegments.includes('transaction') ||
     routeSegments.includes('chat') ||
@@ -79,13 +81,15 @@ export default function AppTabs() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <NativeTabs hidden minimizeBehavior="never">
-        <NativeTabs.Trigger name="(home)" />
-        <NativeTabs.Trigger name="(activity)" />
-        <NativeTabs.Trigger name="(review)" />
-        <NativeTabs.Trigger name="(assistant)" />
-        <NativeTabs.Trigger name="(accounts)" />
-      </NativeTabs>
+      <ChatDrawerVisibility.Provider value={setHistoryVisible}>
+        <NativeTabs hidden minimizeBehavior="never">
+          <NativeTabs.Trigger name="(home)" />
+          <NativeTabs.Trigger name="(activity)" />
+          <NativeTabs.Trigger name="(review)" />
+          <NativeTabs.Trigger name="(assistant)" />
+          <NativeTabs.Trigger name="(accounts)" />
+        </NativeTabs>
+      </ChatDrawerVisibility.Provider>
 
       {!hidesCompactTabBar ? (
         <NativeCompactTabBar

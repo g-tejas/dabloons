@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { AgentSettings } from '@/components/agent-settings';
 import { AppColors } from '@/constants/theme';
 import type { ConnectorStatus, CredentialField } from '@/lib/protocol';
 import { statusText } from '@/lib/connectors';
@@ -19,6 +20,7 @@ export default function ConnectorScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const { connectors } = useDabloons();
   const connector = connectors.find((c) => c.name === name);
+  if (connector?.providers) return <AgentSettings providers={connector.providers} />;
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>

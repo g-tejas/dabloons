@@ -16,6 +16,7 @@ import {
   loadBalanceTotals,
   loadDayStats,
   loadHomeStats,
+  loadBudgets,
   loadMonthSpend,
   loadPendingSummary,
   loadSubscriptions,
@@ -74,10 +75,12 @@ type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
   connectors: ConnectorStatus[];
   /** Problems on the server, such as a ledger that stopped building; [] when all is well. */
   alerts: ServerAlert[];
+  unreadChats: Record<string, string>;
   /** Set a connector's credentials ('' removes one). */
   configureConnector: (name: string, values: Record<string, string>) => Promise<void>;
   /** Turn a connector on or off. */
   switchConnector: (name: string, on: boolean) => Promise<void>;
+  refreshConnector: (name: string) => Promise<void>;
   refresh: () => Promise<void>;
   clearError: () => void;
   /** Sends the confirm (kept until the server answers) and returns at once; settles when the server has done it. */
@@ -106,6 +109,9 @@ const DabloonsContext = createContext<DabloonsState | null>(null);
 /** Every query the screens and widgets need, run once per ledger version. */
 async function readLedger(ledger: Ledger) {
   const { db, meta } = ledger;
+  const day = today();
+  const budgets = await loadBudgets(ledger, day);
+  const monthly = budgets.find((b) => b.monthly && b.start <= day && day < b.end);
   const [transactions, accounts, verifiedDates, dayStats, totals, expenses, pending, home, subscriptions, ...series] =
     await Promise.all([
       loadTransactions(db),
@@ -113,9 +119,9 @@ async function readLedger(ledger: Ledger) {
       loadVerifiedDates(db),
       loadDayStats(db),
       loadBalanceTotals(db),
-      loadMonthSpend(db, today()),
+      loadMonthSpend(db, day, monthly),
       loadPendingSummary(db),
-      loadHomeStats(db, today()),
+      loadHomeStats(db, day, budgets),
       loadSubscriptions(db),
       ...VIEWS.map((view) => loadBalanceSeries(db, view)),
     ]);
@@ -158,6 +164,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
   const [pending, setPending] = useState<Transaction[] | null>(null);
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [alerts, setAlerts] = useState<ServerAlert[]>([]);
+  const [unreadChats, setUnreadChats] = useState<Record<string, string>>({});
   const connectionRef = useRef<DabloonsConnection | null>(null);
   // The ledger version on screen; read by the background watch loop, never during render.
   const versionRef = useRef<string | undefined>(undefined);
@@ -226,6 +233,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       },
       onConnectors: setConnectors,
       onAlerts: setAlerts,
+      onUnread: setUnreadChats,
       onConnection: (now, closedBy) => {
         if (closedBy?.code === 4001) forgetToken(); // unpaired on the server: pair again
         if (now) {
@@ -269,6 +277,12 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     return connection.switchConnector(name, on);
   }, []);
 
+  const refreshConnector = useCallback((name: string): Promise<void> => {
+    const connection = connectionRef.current;
+    if (!connection) return Promise.reject(new Error('Not connected to a server'));
+    return connection.refreshConnector(name);
+  }, []);
+
   const approveTransaction = useCallback((transaction: Transaction): Promise<void> => {
     const connection = connectionRef.current;
     if (!connection) return Promise.reject(new Error('Not connected to a server'));
@@ -297,13 +311,15 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       lastUpdated,
       connectors,
       alerts,
+      unreadChats,
       configureConnector,
       switchConnector,
+      refreshConnector,
       refresh,
       clearError: () => setError(null),
       approveTransaction,
     }),
-    [alerts, approveTransaction, configureConnector, connectors, switchConnector, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
+    [alerts, unreadChats, approveTransaction, configureConnector, connectors, switchConnector, refreshConnector, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
   );
 
   return <DabloonsContext.Provider value={value}>{children}</DabloonsContext.Provider>;

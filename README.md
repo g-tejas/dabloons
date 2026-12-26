@@ -1,5 +1,7 @@
 # dabloons
 
+[![Open in TestFlight](https://img.shields.io/badge/Open_in_TestFlight-007AFF?logo=apple&logoColor=white)](https://testflight.apple.com/v1/app/6842240789) · [Release notes](https://github.com/g-tejas/dabloons/releases)
+
 An iOS app for an [hledger](https://hledger.org) ledger, and the server behind
 it: an AI agent keeps the ledger, fed by connectors (email, your broker, ...),
 and you confirm what it books on your phone.

@@ -25,8 +25,20 @@ time, tell the agent what to correct, or ask **“Why did I spend more this mont
   &nbsp;
   <img src="docs/screenshots/explore.gif" width="30%" alt="Selecting July through November in Explore and tapping Food, then Dining, to see spending by restaurant">
   <br>
-  <em>Scrub the chart, pinch to zoom the calendar, or select a range of months. All figures are sample data.</em>
+  <em>Scrub the chart, pinch to zoom the calendar, or select a range of months.</em>
 </p>
+
+<p align="center">
+  <img src="docs/screenshots/review.gif" width="30%" alt="Swiping right to approve groceries, then asking the agent to rename a purchase to Team breakfast and reviewing the correction">
+  &nbsp;
+  <img src="docs/screenshots/ai.gif" width="30%" alt="Asking the agent to show this month’s spending and getting a budget summary and category chart">
+  &nbsp;
+  <img src="docs/screenshots/accounts.gif" width="30%" alt="Scrubbing net worth, expanding a portfolio and comparing one-year returns across three funds">
+  <br>
+  <em>Approve or correct a transaction, ask about spending, and compare investment returns.</em>
+</p>
+
+Recorded with sample data and scripted AI responses.
 
 <details>
 <summary>Still screenshots and an interactive AI reply</summary>

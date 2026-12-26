@@ -6,6 +6,16 @@ An iOS app for an [hledger](https://hledger.org) ledger, and the server behind
 it: an AI agent keeps the ledger, fed by connectors (email, your broker, ...),
 and you confirm what it books on your phone.
 
+<p align="center">
+  <img src="docs/screenshots/home.png" width="30%" alt="Home shows monthly spending, budget pace and transactions awaiting review">
+  &nbsp;
+  <img src="docs/screenshots/expenses.png" width="30%" alt="Explore breaks down expenses by category and compares months">
+  &nbsp;
+  <img src="docs/screenshots/ai.png" width="30%" alt="An interactive AI reply lets you adjust a payment plan and see the monthly cost">
+  <br>
+  <em>Home, Explore and AI chat with sample data.</em>
+</p>
+
 ## Setup
 
 Needs Node.js 26+ and hledger 1.52+.

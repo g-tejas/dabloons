@@ -1,82 +1,83 @@
-# dabloons
+# <img src="docs/icon.png" width="44" height="44" align="middle" alt=""> dabloons
 
-**Your bank already tells you what you spent. Let dabloons log it.**
+dabloons is an iPhone app that tracks your spending from bank alerts. Once you
+set it up, AI reads each alert, records the payment and picks a category.
+You don’t have to enter purchases by hand or share your bank password.
 
 [![Open in TestFlight](https://img.shields.io/badge/Open_in_TestFlight-007AFF?logo=apple&logoColor=white)](https://testflight.apple.com/v1/app/6842240789) · [Setup](#setup) · [Release notes](https://github.com/g-tejas/dabloons/releases)
 
-Track spending hands-free on iPhone. Set up your alerts once and dabloons uses AI
-to record and categorize payments as they come in. You don't have to enter each
-purchase or give dabloons your bank password.
-
 ## What can I track?
 
-- **DBS PayLah!** — Turn payment notifications into transactions with [Apple Shortcuts](#paylah-with-apple-shortcuts), even when dabloons is closed.
-- **UOB, OCBC, DBS and other banks** — If your bank emails you transaction alerts, dabloons can read them through Fastmail or [Gmail](server/connectors/README.md#gmail-bank-alerts). No bank-specific integration needed.
-- **Receipts and refunds** — Fastmail lets dabloons match receipts and refunds to the original purchase, so you can see what you bought and what you got back.
-- **Interactive Brokers** — Track trades, dividends, fees and transfers from your daily Flex report.
+- **Bank and card payments.** If your bank sends email alerts, you can use Fastmail or [Gmail](server/connectors/README.md#gmail-bank-alerts) to track them. This works with UOB, OCBC, DBS and other banks.
+- **DBS PayLah!** [Apple Shortcuts](#paylah-with-apple-shortcuts) can send payment alerts to dabloons even when the app is closed.
+- **Receipts and refunds.** With Fastmail, dabloons can match a receipt or refund to the original charge.
+- **Investments.** dabloons reads your daily Interactive Brokers Flex report to track trades, dividends, fees and transfers.
 
-New transactions count toward your budget right away. Review them when you have
-time, tell the agent what to correct, or ask **“Why did I spend more this month?”**
+Payments count toward your budget as soon as they’re recorded. You can review
+them later. If something looks wrong, leave a note. The agent makes the change
+and puts the transaction back in your review queue.
+
+In chat, you can set a budget, tell the agent how to group expenses or ask
+“Why did I spend more this month?”
 
 <p align="center">
-  <img src="docs/screenshots/home.gif" width="30%" alt="Scrubbing the Home chart to compare daily spending with the budget">
+  <img src="docs/screenshots/home.gif" width="30%" alt="Drag across the chart to see how much you’d spent by each day of the month.">
   &nbsp;
-  <img src="docs/screenshots/transactions.gif" width="30%" alt="Pinching into November, swiping to December, opening a day and pinching back out to the year">
+  <img src="docs/screenshots/transactions.gif" width="30%" alt="Pinch to zoom from a year to a day. Swipe to change months.">
   &nbsp;
-  <img src="docs/screenshots/explore.gif" width="30%" alt="Selecting July through November in Explore and tapping Food, then Dining, to see spending by restaurant">
-  <br>
-  <em>Scrub the chart, pinch to zoom the calendar, or select a range of months.</em>
+  <img src="docs/screenshots/explore.gif" width="30%" alt="Select July through November, then tap Food and Dining to see spending by restaurant.">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/review.gif" width="30%" alt="Swiping right to approve groceries, then asking the agent to rename a purchase to Team breakfast and reviewing the correction">
+  <img src="docs/screenshots/review.gif" width="30%" alt="Swipe right to approve groceries. Ask the agent to rename another purchase to Team breakfast.">
   &nbsp;
-  <img src="docs/screenshots/ai.gif" width="30%" alt="Asking the agent to show this month’s spending and getting a budget summary and category chart">
+  <img src="docs/screenshots/ai.gif" width="30%" alt="The agent answers Show my spending with a chart and the amount left in the budget.">
   &nbsp;
-  <img src="docs/screenshots/accounts.gif" width="30%" alt="Scrubbing net worth, expanding a portfolio and comparing one-year returns across three funds">
-  <br>
-  <em>Approve or correct a transaction, ask about spending, and compare investment returns.</em>
+  <img src="docs/screenshots/accounts.gif" width="30%" alt="Check net worth over time and compare returns on three funds.">
 </p>
 
-Recorded with sample data and scripted AI responses.
+These demos use sample data and scripted AI replies.
 
 <details>
-<summary>Still screenshots and an interactive AI reply</summary>
+<summary>Screenshots</summary>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="30%" alt="Home shows monthly spending, budget pace and transactions awaiting review">
+  <img src="docs/screenshots/home.png" width="30%" alt="Monthly spending, budget and payments waiting for review">
   &nbsp;
-  <img src="docs/screenshots/expenses.png" width="30%" alt="Explore breaks down expenses by category and compares months">
+  <img src="docs/screenshots/expenses.png" width="30%" alt="Spending by category and month">
   &nbsp;
-  <img src="docs/screenshots/ai.png" width="30%" alt="An interactive AI reply lets you adjust a payment plan and see the monthly cost">
-  <br>
-  <em>Home, Explore and AI chat with sample data.</em>
+  <img src="docs/screenshots/ai.png" width="30%" alt="A slider in chat shows how the monthly payment changes with the length of a payment plan.">
 </p>
 </details>
 
 ## PayLah! with Apple Shortcuts
 
-On iOS 27, create a **Notification** automation for **DBS PayLah!** and add
-**Send to dabloons**. Choose **Notification → Body** as the input and set
-**Source** to `PayLah`. Use **Add Filter** to forward only payment alerts,
-never login codes or security messages.
+Say a friend sends you S$12 for lunch. Your iPhone can forward the PayLah!
+alert to dabloons automatically. Tell the agent which account you use for PayLah!
+and how to handle repayments. For example, “When friends pay me back for lunch,
+subtract it from what I spent on food.”
+
+On iOS 27, open Shortcuts and set this up once:
+
+1. Create a **Notification** automation for **DBS PayLah!**
+2. Tap **Add Filter** to send only payment alerts. Exclude login codes and security messages.
+3. Add **Send to dabloons**. Set **Input** to **Notification → Body** and **Source** to `PayLah`.
 
 <p align="center">
-  <img src="docs/screenshots/paylah.png" width="360" alt="Apple Shortcuts automation that sends a DBS PayLah! notification to dabloons">
+  <img src="docs/screenshots/paylah.png" width="360" alt="The PayLah! notification and Send to dabloons action in Shortcuts">
 </p>
-
-For example, if a friend sends you S$12 for lunch, the automation passes the
-alert to dabloons. You can tell the agent once which account PayLah uses and
-how to categorize reimbursements.
 
 ## Setup
 
-dabloons needs an iPhone and a server you run yourself. Your ledger is a set of
-plain-text [hledger](https://hledger.org) files. The agent can run shell commands
-as the server user, so start with a copy of your ledger. See the [deployment guide](deploy/README.md)
-for isolated credentials, HTTPS and push notifications.
+You’ll need an iPhone and a server you run yourself. The server stores your
+ledger in plain text files that [hledger](https://hledger.org) can read.
 
-Install **Node.js 26+** and **hledger 1.52+** on the server, then run:
+The agent can edit your files and run commands as the server user. If you
+already have a ledger, start with a copy. The [deployment guide](deploy/README.md)
+explains how to keep keys out of the agent’s reach and set up HTTPS and push notifications.
+
+Install **Node.js 26 or later** and **hledger 1.52 or later** on the server.
+Replace `https://ledger.example.com` with an address your phone can reach.
 
 ```bash
 git clone https://github.com/g-tejas/dabloons && cd dabloons
@@ -84,13 +85,13 @@ git clone https://github.com/g-tejas/dabloons && cd dabloons
 ./dabloons serve --ledger ~/ledger --url https://ledger.example.com
 ```
 
-Replace the URL with the address your phone can reach. The server listens on
-port 8000 by default. Configure HTTPS separately; `--url` only sets the address in the QR code.
+The server listens on port 8000 by default. `--url` puts the address in the QR
+code. It doesn’t set up HTTPS.
 
-1. **Pair your iPhone** by scanning the QR code with the Camera app.
-2. **Set your currency and accounts** in Settings → Preferences.
-3. **Choose your AI** in Settings → Connectors → AI agent. For ChatGPT, run `./dabloons login` on the server and restart it. Claude and OpenRouter use API keys.
-4. **Connect your sources** in Settings → Connectors. Only connect inboxes and alerts you're comfortable sharing with your AI provider.
+1. Scan the QR code with your iPhone camera to pair the app.
+2. Set your currency and accounts in **Settings → Preferences**.
+3. Pick an AI provider in **Settings → Connectors → AI agent**. For ChatGPT, run `./dabloons login` on the server and restart the service. Claude and OpenRouter use API keys.
+4. In **Settings → Connectors**, choose which accounts to connect. Only share inboxes and alerts you’re comfortable sending to your AI provider.
 
-Ask the agent to set a budget or teach it your usual categories. For more, see
-[custom connectors](server/connectors/README.md) or run `./dabloons help`.
+Run `./dabloons help` to see the available commands. To add another source, see
+[how to write a connector](server/connectors/README.md).

@@ -26,7 +26,8 @@
  *   dabloons revoke <id or name>   unpair a device
  *   dabloons init DIR              start an empty ledger in DIR
  *
- * Every option also has an environment variable (see README.md).
+ * CLI flags override environment variables. --url advertises the address
+ * to phones; --host and --port control the listener.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";

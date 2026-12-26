@@ -22,9 +22,13 @@ export interface AgentEdit {
   userMessage: () => Promise<string | undefined>;
 }
 
+/** Read the supplied ledger, not the live files: a write may still be staged. */
 interface Hook {
+  /** Throw to reject a build, staged write or CLI check after hledger validation. */
   check?(ledger: HookLedger): void | Promise<void>;
+  /** Agent edits only, not review confirmations or connector price updates. */
   checkEdit?(ledger: HookLedger, edit: AgentEdit): void | Promise<void>;
+  /** The snapshot is already published. Errors here cannot roll it back. */
   afterBuild?(snapshot: Snapshot): void | Promise<void>;
 }
 
@@ -43,6 +47,7 @@ export async function runHooks(paths: string[], run: (hook: Hook) => Promise<voi
   for (const path of paths) {
     try {
       const url = pathToFileURL(path);
+      // Only the entry module reloads. Imported helpers stay cached until restart.
       url.search = createHash("sha256").update(readFileSync(path)).digest("hex");
       await run(await import(url.href));
     } catch (error) {

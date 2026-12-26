@@ -19,6 +19,19 @@ New transactions count toward your budget right away. Review them when you have
 time, tell the agent what to correct, or ask **“Why did I spend more this month?”**
 
 <p align="center">
+  <img src="docs/screenshots/home.gif" width="30%" alt="Scrubbing the Home chart to compare daily spending with the budget">
+  &nbsp;
+  <img src="docs/screenshots/transactions.gif" width="30%" alt="Pinching into November, swiping to December, opening a day and pinching back out to the year">
+  &nbsp;
+  <img src="docs/screenshots/explore.gif" width="30%" alt="Selecting July through November in Explore and tapping Food, then Dining, to see spending by restaurant">
+  <br>
+  <em>Scrub the chart, pinch to zoom the calendar, or select a range of months. All figures are sample data.</em>
+</p>
+
+<details>
+<summary>Still screenshots and an interactive AI reply</summary>
+
+<p align="center">
   <img src="docs/screenshots/home.png" width="30%" alt="Home shows monthly spending, budget pace and transactions awaiting review">
   &nbsp;
   <img src="docs/screenshots/expenses.png" width="30%" alt="Explore breaks down expenses by category and compares months">
@@ -27,6 +40,7 @@ time, tell the agent what to correct, or ask **“Why did I spend more this mont
   <br>
   <em>Home, Explore and AI chat with sample data.</em>
 </p>
+</details>
 
 ## PayLah! with Apple Shortcuts
 

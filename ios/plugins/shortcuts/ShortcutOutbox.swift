@@ -70,6 +70,30 @@ actor ShortcutOutbox {
     return url
   }
 
+  // Unlike an automation, a spoken question must not be queued or replayed later.
+  func ask(_ input: String) async throws -> String {
+    let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !question.isEmpty, question.utf16.count <= 2000 else {
+      return "Please ask a question of up to 2,000 characters."
+    }
+    let server = try Pairing.current()
+    var request = URLRequest(url: server.url.appendingPathComponent("v1/chat/ask"), timeoutInterval: 12)
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(try server.token())", forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(["requestId": UUID().uuidString, "question": question])
+    struct Answer: Decodable { let answer: String }
+    let (data, response) = try await session.data(for: request)
+    switch (response as? HTTPURLResponse)?.statusCode {
+    case 200: return try JSONDecoder().decode(Answer.self, from: data).answer
+    case 202: return "That’s taking a little longer. Check the Siri chat in dabloons for the answer."
+    case 401: throw ShortcutError.pairing
+    case 404: return "Update your dabloons server to use Ask dabloons."
+    case 409: return "Open dabloons and check your AI agent settings."
+    default: return "I couldn’t get an answer. Check the AI tab in dabloons."
+    }
+  }
+
   func send(_ message: ShortcutMessage) async throws -> String {
     let server = try Pairing.current()
     _ = try server.token()

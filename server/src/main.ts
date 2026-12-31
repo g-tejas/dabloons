@@ -15,6 +15,7 @@
  *    breaks (alerts.ts), and on request (POST /v1/notify, the agent's notify tool).
  */
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 
 import compress from "@fastify/compress";
 import websocket from "@fastify/websocket";
@@ -340,6 +341,23 @@ export async function serve(options: ServeOptions): Promise<void> {
       return agent.send(request.device!.id, message, attachments, session, id);
     },
   );
+
+  // Return only this question's answer to Siri. The durable run outlives the HTTP request.
+  app.post<{ Body: { question?: unknown; requestId?: unknown } }>("/v1/chat/ask", async (request, reply) => {
+    reply.header("cache-control", "private, no-store");
+    const { question, requestId } = request.body ?? {};
+    const task = await agent.ask(request.device!.id, text(requestId, "requestId", 100), text(question, "question", 2000).trim());
+    if (!task) return reply.status(202).send({ accepted: true });
+    const answer = await Promise.race([task.answer, delay(7000, undefined, { ref: false })]);
+    if (answer === undefined) {
+      void task.answer.then(async () => {
+        if (!(await agent.unread())[task.id]) return;
+        await notifier.send({ title: "dabloons", body: "You have a new message.", url: `dabloons://chat/${task.id}`, threadId: `chat-${task.id}` });
+      }).catch(() => log.warn("Could not notify about a Siri reply"));
+      return reply.status(202).send({ accepted: true });
+    }
+    return { answer: answer ?? "Check the Siri chat in dabloons for details." };
+  });
 
   // The intent needs an admission receipt, not the user's transcript or a model round trip.
   app.post<{ Body: Record<string, unknown> }>("/v1/chat/shortcuts", { bodyLimit: MAX_MESSAGE_BYTES }, async (request, reply) => {

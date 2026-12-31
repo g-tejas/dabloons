@@ -54,10 +54,32 @@ private struct TextInputResolver: Resolver {
   }
 }
 
+// Siri resolves the required string in a second turn; Shortcuts can supply it directly.
+struct AskDabloons: AppIntent {
+  static let title: LocalizedStringResource = "Ask dabloons"
+  static let description = IntentDescription("Ask a question about your ledger and hear the answer. This action can’t make changes.")
+  static let openAppWhenRun = false
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+  @Parameter(title: "Question", requestValueDialog: "What would you like to know?", inputConnectionBehavior: .never)
+  var question: String
+
+  static var parameterSummary: some ParameterSummary {
+    Summary("Ask dabloons \(\.$question)")
+  }
+
+  func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+    let answer = try await ShortcutOutbox.shared.ask(question)
+    return .result(value: answer, dialog: "\(answer)")
+  }
+}
+
 struct DabloonsShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(intent: SendToDabloons(), phrases: ["Send to \(.applicationName)"],
                 shortTitle: "Send to dabloons", systemImageName: "paperplane")
+    AppShortcut(intent: AskDabloons(), phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) a question"],
+                shortTitle: "Ask dabloons", systemImageName: "bubble.left.and.text.bubble.right")
   }
 }
 

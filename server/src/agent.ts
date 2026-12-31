@@ -285,9 +285,12 @@ export class Agent {
           },
         })),
       );
+    // A Siri conversation selects just this extension, not the shell, connector
+    // tools, private instructions, or the normal agent's write-capable prompt.
+    const queryExtension = defineExtension({ name: "ledger-query", tools: [queryLedger] });
     const LedgerExtension = defineExtension({
       name: "ledger",
-      tools: [queryLedger, notify, listChats, createChat, appendChat],
+      tools: [notify, listChats, createChat, appendChat],
       wraps: lockedWrites,
       sections: [
         section("preamble", () => appPrompt("Ledger agent", {
@@ -303,6 +306,7 @@ export class Agent {
 
     const registry = createRegistry();
     registry.install(CodingTools);
+    registry.install(queryExtension);
     registry.install(LedgerExtension);
     for (const extension of options.extensions ?? []) registry.install(extension);
 
@@ -530,6 +534,43 @@ export class Agent {
       await this.#submit(conversation, requestId, content, uploads);
       return this.#session(conversation);
     }, sessionId);
+  }
+
+  /** Admit once under the catalog lock, but never hold it while Siri waits for the model. */
+  ask(device: string, id: string, question: string) {
+    return this.#locked(async () => {
+      if (!this.configured) throw new AgentError("Configure the AI agent before asking a question");
+      const request = `ask:${device}:${id}`;
+      const query = this.registry.snapshot().extension("ledger-query");
+      if (!query) throw new AgentError("Ledger queries unavailable");
+      const chat = await this.#chats.shortcut(request, async () => {
+        const conversation = await this.harness.createConversation({
+          ownership: { kind: "ownerless" },
+          agent: { model: this.#model, extensions: [query], maxTurns: 6,
+            instructions: appPrompt("Siri", { today: today(), currency: readSettings().currency }) },
+        }, context);
+        return conversation.id;
+      }, question);
+      if (chat === null) throw new AgentError("This question was deleted");
+      const conversation = await this.#conversation(String(chat));
+      if (await conversation.commit((tx) => tx.submissionByRequest(conversation.id, request), context)) return null;
+      await conversation.submit({ type: "input", content: question, requestId: request,
+        entry: { kind: "dabloons.shortcut", data: question } }, context);
+      this.#followReply(conversation);
+      return { id: String(chat), answer: this.#spokenReply(conversation) };
+    });
+  }
+
+  async #spokenReply(conversation: Conversation) {
+    await conversation.waitForIdle(context);
+    const view = await this.#view(conversation);
+    const last = view.entries.at(-1);
+    if (liveState(view).runFailure || last?.kind !== "pi.assistant") return null;
+    // Never read a subsequent in-app turn, a tool result or a partial failure out loud.
+    const messages = await this.#messages(conversation, last.id);
+    if (messages.filter((m) => m.role === "user").length !== 1) return null;
+    const answer = messageText(last.model?.[0]?.content);
+    return answer && answer.length <= 600 && !/```|https?:\/\/|<[^>]+>/.test(answer) ? answer : null;
   }
 
   sendShortcut(device: string, id: string, content: string, uploads: unknown, shortcut: ShortcutInput) {

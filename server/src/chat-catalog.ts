@@ -126,15 +126,17 @@ export class ChatCatalog {
     });
   }
 
-  /** One shared Shortcuts conversation. Reserve the destination before admitting
-   * the input; pi-durable deduplicates retries within that conversation. */
-  async shortcut(request: string, create: () => Promise<number>): Promise<number | null> {
+  /** Automations share one chat. Each spoken question gets its own isolated chat,
+   * so overlapping requests can't read each other's replies. Both keep tombstones. */
+  async shortcut(request: string, create: () => Promise<number>, question?: string): Promise<number | null> {
     const prior = await this.db.get<{ chat: number | null }>("SELECT chat FROM dabloons_shortcuts WHERE request=?", request);
     if (prior) return prior.chat;
-    const thread = await this.db.get<{ chat: number }>("SELECT chat FROM dabloons_shortcuts WHERE chat IS NOT NULL LIMIT 1");
+    const thread = question ? undefined : await this.db.get<{ chat: number }>(
+      "SELECT chat FROM dabloons_shortcuts WHERE chat IS NOT NULL AND request NOT LIKE 'ask:%' LIMIT 1");
     const id = thread?.chat ?? await create();
+    const title = question ? `Siri · ${chatTitle(question, [])}` : 'Shortcuts';
     await this.db.transaction(async (tx) => {
-      if (!thread) await tx.run("INSERT INTO dabloons_chats(id,title,updated) VALUES (?,'Shortcuts',?)", id, Date.now());
+      if (!thread) await tx.run("INSERT INTO dabloons_chats(id,title,updated) VALUES (?,?,?)", id, title, Date.now());
       await tx.run("INSERT INTO dabloons_shortcuts(request,chat) VALUES (?,?)", request, id);
     });
     return id;

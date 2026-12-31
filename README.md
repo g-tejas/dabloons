@@ -50,6 +50,12 @@ These demos use sample data and scripted AI replies.
 </p>
 </details>
 
+## Ask dabloons with Siri
+
+After pairing and configuring the AI agent, say **“Siri, ask dabloons”**. When prompted, ask a question like “How much did I spend on food this month?” You can also use the **Ask dabloons** action in Shortcuts with typed or dictated text. It requires local device authentication. Siri may speak the answer aloud.
+
+Each invocation starts a separate, read-only **Siri · …** chat without switching your current chat. It uses your configured AI provider and can query the ledger, but cannot make changes. For edits, use a regular AI chat. If the answer takes more than seven seconds, look in the AI tab’s chat history. With push enabled, a delayed unread reply gets a notification without financial details. This requires the server with `POST /v1/chat/ask` and a new native build.
+
 ## PayLah! with Apple Shortcuts
 
 Say a friend sends you S$12 for lunch. Your iPhone can forward the PayLah!

@@ -1,5 +1,6 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
@@ -15,12 +16,12 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
-  runOnJS,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -28,6 +29,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { BorderBeam } from '@/components/assistant/border-beam';
 import { ChatDrawer, confirmDelete } from '@/components/assistant/chat-drawer';
@@ -39,11 +41,13 @@ import { useChat } from '@/components/assistant/use-chat';
 import { AppColors } from '@/constants/theme';
 import { attachmentSource } from '@/lib/api';
 import {
-  choosePhotos,
+  canScan,
   chooseFiles,
+  choosePhotos,
   type DraftAttachment,
   fileSize,
   MAX_ATTACHMENTS,
+  scanDocument,
   takePhoto,
 } from '@/lib/attachments';
 import {
@@ -53,6 +57,7 @@ import {
   shareErrorShown,
   useComposerDrafts,
 } from '@/lib/composer-drafts';
+import { previewFile, type PreviewAttachment } from '@/lib/file-preview';
 import { useSpendRows } from '@/lib/spend-tree';
 import type { ChatAttachment, ChatMessage, LiveFrame } from '@/lib/types';
 import { useDabloons } from '@/state/dabloons';
@@ -79,7 +84,7 @@ export function AssistantChatScreen() {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const submitted = useRef<string | null>(null);
   const [armed, setArmed] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -150,7 +155,11 @@ export function AssistantChatScreen() {
       try {
         const picked = await pick();
         if (picked.length) {
-          setDrafts((current) => [...current, ...picked].slice(0, MAX_ATTACHMENTS));
+          setDrafts((current) => {
+            if (current.length + picked.length > MAX_ATTACHMENTS) throw new Error(`Attach up to ${MAX_ATTACHMENTS} files per message.`);
+            return [...current, ...picked];
+          });
+          setError(null);
           void Haptics.selectionAsync();
         }
       } catch (cause) {
@@ -162,11 +171,11 @@ export function AssistantChatScreen() {
     [setError],
   );
 
-  // The usual iOS choice: camera, photo library or Files.
   const openAttachMenu = useCallback(() => {
     Keyboard.dismiss();
     const room = MAX_ATTACHMENTS - drafts.length;
     const choices = [
+      ...(canScan ? [{ label: 'Scan Document', pick: () => scanDocument(room) }] : []),
       { label: 'Take Photo', pick: takePhoto },
       { label: 'Photo Library', pick: () => choosePhotos(room) },
       { label: 'Choose File', pick: chooseFiles },
@@ -211,14 +220,14 @@ export function AssistantChatScreen() {
       const next = pull.value >= CLEAR_PULL;
       if (next !== armedValue.value) {
         armedValue.value = next;
-        runOnJS(onArmed)(next);
+        scheduleOnRN(onArmed, next);
       }
     },
     onEndDrag: () => {
       if (!armedValue.value) return;
       armedValue.value = false;
-      runOnJS(onArmed)(false);
-      runOnJS(clearChat)();
+      scheduleOnRN(onArmed, false);
+      scheduleOnRN(clearChat);
     },
   });
   const hintStyle = useAnimatedStyle(() => ({
@@ -255,9 +264,11 @@ export function AssistantChatScreen() {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}>
                 {!messages.length && !running && !outgoing.length && !queued.length ? (
-                  <View style={styles.welcome}>
+                  <View style={[styles.welcome, keyboardVisible && styles.welcomeCompact]}>
+                    <Image accessible={false} source={require('../../../assets/images/penny.png')}
+                      style={[styles.penny, keyboardVisible && styles.pennyCompact]} />
                     <Text style={styles.welcomeTitle}>What’s on your mind?</Text>
-                    <Text style={styles.welcomeCopy}>Ask about your money</Text>
+                    {!keyboardVisible ? <Text style={styles.welcomeCopy}>Ask about your money</Text> : null}
                     <Suggestions disabled={!ready || attaching || hasDraft} onPick={submit} />
                   </View>
                 ) : null}
@@ -279,7 +290,7 @@ export function AssistantChatScreen() {
                 ))}
                 {outgoing.map((item) => (
                   <View key={item.message.id} style={styles.delivery}>
-                    <Message message={item.message} />
+                    <Message message={item.message} local />
                     {item.error ? (
                       <View style={styles.error}>
                         <Text style={styles.errorText}>{item.error}</Text>
@@ -323,7 +334,8 @@ export function AssistantChatScreen() {
                 ) : null}
                 <View style={styles.composerRow}>
                   <Pressable
-                    accessibilityHint="Take a photo, or attach photos or files"
+                    accessibilityHint={canScan ? 'Scan a document, take a photo, or attach photos or files' : 'Take a photo, or attach photos or files'}
+                    testID="chat-attach"
                     accessibilityLabel="Attach"
                     accessibilityRole="button"
                     disabled={!canAttach}
@@ -339,7 +351,7 @@ export function AssistantChatScreen() {
                   <TextInput
                     key={chat?.id}
                     ref={inputRef}
-                    accessibilityLabel="Message dabloons"
+                    accessibilityLabel="Message Penny"
                     editable={ready}
                     enablesReturnKeyAutomatically={false}
                     maxLength={4000}
@@ -370,7 +382,7 @@ export function AssistantChatScreen() {
                       accessibilityRole="button"
                       disabled={!canSend}
                       onPress={() => submit(input)}
-                      style={({ pressed }) => [styles.send, running && styles.afterControl, force && styles.force, !canSend && styles.sendDisabled, pressed && canSend && styles.pressed]}>
+                      style={({ pressed }) => [styles.send, running && styles.afterControl, force && styles.force, canSend ? styles.sendReady : styles.sendDisabled, pressed && canSend && styles.pressed]}>
                       {force ? (
                         <Text style={styles.forceText}>{controlling === 'force' ? 'Sending…' : 'Send now'}</Text>
                       ) : (
@@ -389,11 +401,11 @@ export function AssistantChatScreen() {
 }
 
 /** A message; under a finished answer, a button shares all of it (`live`: the answer still being written). */
-function Message({ message, live = false, onReply }: { message: ChatMessage; live?: boolean; onReply?: SendReply }) {
+function Message({ message, live = false, local = false, onReply }: { message: ChatMessage; live?: boolean; local?: boolean; onReply?: SendReply }) {
   if (message.role === 'user') {
     return (
       <View style={styles.userRow}>
-        {message.attachments?.length ? <SentAttachments attachments={message.attachments} /> : null}
+        {message.attachments?.length ? <SentAttachments attachments={message.attachments} local={local} /> : null}
         {message.content ? (
           <View style={styles.userBubble}>
             <Prose style={styles.userText} text={message.content} />
@@ -430,35 +442,26 @@ function shareMessage(content: string) {
   void Share.share({ message: text });
 }
 
-/** One ledger question at a time. Keep the card compact when the keyboard opens. */
+const suggestionIcons = ['pie-chart-outline', 'bar-chart-outline', 'trending-up-outline'] as const;
+
 function Suggestions({ disabled, onPick }: { disabled: boolean; onPick: (question: string) => void }) {
   const questions = useSuggestions();
-  const [index, setIndex] = useState(0);
-  const question = questions[index];
-  const icon = (['pie-chart-outline', 'bar-chart-outline', 'trending-up-outline'] as const)[index];
-  const title = ['Spending check-in', 'Monthly breakdown', 'Net worth'][index];
   return (
     <View style={styles.suggestions}>
-      <View style={styles.cardBehind} />
-      <View style={styles.suggestion}>
+      {questions.map((question, index) => (
         <Pressable
+          key={suggestionIcons[index]}
+          testID={`chat-suggestion-${index}`}
           accessibilityHint="Send this question" accessibilityLabel={question} accessibilityRole="button"
           disabled={disabled} onPress={() => onPick(question)}
           style={({ pressed }) => [styles.ask, (pressed || disabled) && styles.pressed]}>
-          <ChatIcon color={AppColors.positive} name={icon} size={25} />
-          <View style={styles.fill}>
-            <Text style={styles.suggestionTitle}>{title}</Text>
-            <Text numberOfLines={2} style={styles.suggestionText}>{question}</Text>
+          <ChatIcon color={AppColors.coin} name={suggestionIcons[index]} size={21} />
+          <View style={[styles.questionRow, index > 0 && styles.questionDivider]}>
+            <Text style={styles.suggestionText}>{question}</Text>
+            <ChatIcon name="arrow-up-outline" color={AppColors.textSecondary} size={16} />
           </View>
         </Pressable>
-        <Pressable accessibilityLabel="Next suggestion" accessibilityRole="button" style={styles.next}
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setIndex((current) => (current + 1) % questions.length);
-          }}>
-          <ChatIcon name="sync-outline" color={AppColors.textSecondary} size={17} />
-        </Pressable>
-      </View>
+      ))}
     </View>
   );
 }
@@ -496,14 +499,14 @@ function useSuggestions(): string[] {
 const isImage = (mimeType: string) => mimeType.startsWith('image/') && mimeType !== 'image/heic';
 
 /** What a message was sent with: photos as thumbnails (a tap opens them full screen), other files as chips. */
-function SentAttachments({ attachments }: { attachments: ChatAttachment[] }) {
+function SentAttachments({ attachments, local }: { attachments: ChatAttachment[]; local: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
   const photos = attachments
     .filter((attachment) => isImage(attachment.mimeType))
     .map((attachment) => ({
       key: attachment.id,
       name: attachment.name,
-      source: attachment.uri ? { uri: attachment.uri } : attachmentSource(attachment.id),
+      source: local && attachment.uri ? { uri: attachment.uri } : attachmentSource(attachment.id),
     }));
   return (
     <View style={styles.sentAttachments}>
@@ -518,7 +521,7 @@ function SentAttachments({ attachments }: { attachments: ChatAttachment[] }) {
             <Image source={photos.find((photo) => photo.key === attachment.id)!.source} style={styles.sentImage} />
           </Pressable>
         ) : (
-          <FileChip key={attachment.id} mimeType={attachment.mimeType} name={attachment.name} size={attachment.size} />
+          <FileChip key={attachment.id} attachment={local ? attachment : { ...attachment, uri: undefined }} />
         ),
       )}
     </View>
@@ -544,7 +547,7 @@ function Drafts({ drafts, onRemove }: { drafts: DraftAttachment[]; onRemove: (ke
               <Image source={{ uri: draft.uri }} style={styles.draftImage} />
             </Pressable>
           ) : (
-            <FileChip mimeType={draft.mimeType} name={draft.name} size={draft.size} />
+            <FileChip attachment={draft} />
           )}
           <Pressable
             accessibilityLabel={`Remove ${draft.name}`}
@@ -560,12 +563,42 @@ function Drafts({ drafts, onRemove }: { drafts: DraftAttachment[]; onRemove: (ke
   );
 }
 
-function FileChip({ name, mimeType, size }: { name: string; mimeType: string; size: number }) {
+function FileChip({ attachment }: { attachment: PreviewAttachment }) {
+  const { name, mimeType, size } = attachment;
   const icon = mimeType === 'application/pdf' ? 'document-text-outline' : mimeType.startsWith('image/') ? 'image-outline' : 'document-outline';
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => () => request.current?.abort(), []));
+
+  async function open() {
+    if (request.current) return;
+    Keyboard.dismiss();
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    try {
+      const supported = await previewFile(attachment, controller.signal);
+      if (supported === false && !controller.signal.aborted) Alert.alert('Preview unavailable', 'Quick Look can’t display this file.');
+    } catch {
+      if (!controller.signal.aborted) Alert.alert('Couldn’t open file', 'Check that the file is still available and try again.');
+    } finally {
+      request.current = null;
+      setBusy(false);
+    }
+  }
+
+  const previewable = Platform.OS === 'ios';
   return (
-    <View accessibilityLabel={`File ${name}, ${fileSize(size)}`} accessible style={styles.fileChip}>
+    <Pressable
+      accessibilityLabel={`${previewable ? 'Preview' : 'File'} ${name}, ${fileSize(size)}`}
+      accessibilityRole={previewable ? 'button' : 'text'}
+      accessibilityState={{ busy }}
+      disabled={!previewable || busy}
+      onPress={open}
+      testID={`chat-file-${'id' in attachment ? attachment.id : attachment.key}`}
+      style={({ pressed }) => [styles.fileChip, pressed && styles.pressed]}>
       <View style={styles.fileIcon}>
-        <ChatIcon color={AppColors.text} name={icon} size={18} />
+        {busy ? <ActivityIndicator size="small" color={AppColors.text} /> : <ChatIcon color={AppColors.text} name={icon} size={18} />}
       </View>
       <View style={styles.fileCopy}>
         <Text numberOfLines={1} style={styles.fileName}>
@@ -573,7 +606,7 @@ function FileChip({ name, mimeType, size }: { name: string; mimeType: string; si
         </Text>
         <Text style={styles.fileSize}>{fileSize(size)}</Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -622,19 +655,17 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   messages: { flexGrow: 1, gap: 22, paddingBottom: 20, paddingHorizontal: 20, paddingTop: 16 },
-  welcome: { flex: 1, gap: 6, justifyContent: 'center', minHeight: 215 },
+  welcome: { flexGrow: 1, gap: 6, justifyContent: 'center', paddingVertical: 16 },
+  welcomeCompact: { paddingVertical: 0 },
+  penny: { alignSelf: 'center', width: 108, height: 108, borderRadius: 27, borderCurve: 'continuous', marginBottom: 16 },
+  pennyCompact: { width: 44, height: 44, borderRadius: 11, marginBottom: 4 },
   welcomeTitle: { color: AppColors.text, fontSize: 21, fontWeight: '500', letterSpacing: -0.4, textAlign: 'center' },
   welcomeCopy: { color: AppColors.textSecondary, fontSize: 18, textAlign: 'center' },
-  suggestions: { marginTop: 20, alignSelf: 'center', width: '100%', maxWidth: 460 },
-  cardBehind: { position: 'absolute', bottom: -8, left: 10, right: 10, height: 40, backgroundColor: AppColors.surface, borderRadius: 22 },
-  suggestion: {
-    alignItems: 'center', backgroundColor: AppColors.surfaceElevated, borderColor: AppColors.border,
-    borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', paddingRight: 4,
-  },
-  ask: { alignItems: 'center', flexDirection: 'row', flex: 1, gap: 14, paddingLeft: 17, paddingVertical: 13 },
-  next: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  suggestionTitle: { color: AppColors.text, fontWeight: '600', fontSize: 15, marginBottom: 3 },
-  suggestionText: { color: AppColors.textSecondary, fontSize: 14, lineHeight: 19 },
+  suggestions: { marginTop: 20, alignSelf: 'center', width: '100%', maxWidth: 460, backgroundColor: AppColors.surfaceElevated, borderRadius: 22, borderCurve: 'continuous' },
+  ask: { alignItems: 'center', flexDirection: 'row', gap: 13, paddingHorizontal: 16 },
+  questionRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 62, paddingVertical: 12 },
+  questionDivider: { borderTopColor: AppColors.border, borderTopWidth: StyleSheet.hairlineWidth },
+  suggestionText: { flex: 1, color: AppColors.text, fontSize: 16, lineHeight: 21 },
   userRow: { alignItems: 'flex-end', gap: 6 },
   answer: { gap: 10 },
   share: { alignSelf: 'flex-start', paddingVertical: 2 },
@@ -706,6 +737,7 @@ const styles = StyleSheet.create({
   afterControl: { marginLeft: 4 },
   force: { paddingHorizontal: 12, width: 'auto' },
   forceText: { color: AppColors.accentText, fontSize: 14, fontWeight: '600' },
+  sendReady: { backgroundColor: AppColors.coin },
   sendDisabled: { backgroundColor: AppColors.surfaceElevated, opacity: 0.55 },
   pressed: { opacity: 0.6, transform: [{ scale: 0.97 }] },
 });

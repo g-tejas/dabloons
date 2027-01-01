@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { AgentSettings } from '@/components/agent-settings';
+import { SettingsSheet } from '@/components/settings-sheet';
 import { AppColors } from '@/constants/theme';
 import type { ConnectorStatus, CredentialField } from '@/lib/protocol';
 import { statusText } from '@/lib/connectors';
@@ -23,17 +24,9 @@ export default function ConnectorScreen() {
   if (connector?.providers) return <AgentSettings providers={connector.providers} />;
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-      <View style={styles.header}>
-        <Text numberOfLines={1} style={styles.title}>
-          {connector?.label ?? name}
-        </Text>
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
-          <Text style={styles.done}>Done</Text>
-        </Pressable>
-      </View>
+    <SettingsSheet title={connector?.label ?? name}>
       {connector ? <ConnectorForm connector={connector} key={connector.name} /> : <Text style={styles.body}>The server has no connector {name}.</Text>}
-    </KeyboardAvoidingView>
+    </SettingsSheet>
   );
 }
 
@@ -75,7 +68,7 @@ function ConnectorForm({ connector }: { connector: ConnectorStatus }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <View style={styles.content}>
       {connector.description ? <Text style={styles.body}>{connector.description}</Text> : null}
       {connector.on !== undefined && connector.name !== 'agent' ? (
         <View style={styles.switchRow}>
@@ -123,7 +116,7 @@ function ConnectorForm({ connector }: { connector: ConnectorStatus }) {
         </Pressable>
       ) : null}
       {message ? <Text style={[styles.message, !message.ok && styles.bad]}>{message.text}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -159,10 +152,6 @@ function Field({ field, value, onChange, onClear }: { field: CredentialField; va
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: AppColors.background, flex: 1 },
-  header: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 20 },
-  title: { color: AppColors.text, flex: 1, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
-  done: { color: AppColors.text, fontSize: 16, fontWeight: '600' },
   content: { gap: 12, padding: 20, paddingBottom: 60 },
   body: { color: AppColors.textSecondary, fontSize: 15, lineHeight: 22, paddingHorizontal: 20 },
   statusRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },

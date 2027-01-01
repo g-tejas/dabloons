@@ -53,9 +53,13 @@ export const MAX_CHILDREN = 10;
 
 // --- loading ------------------------------------------------------------------
 
-/** Every expense and revenue posting up to today, oldest first. */
-export async function loadSpendRows(db: SQLiteDatabase): Promise<SpendRow[]> {
-  return db.getAllAsync<SpendRow>(
+const loaded = new WeakMap<SQLiteDatabase, Promise<SpendRow[]>>();
+
+/** Share the same snapshot between the widget data, Home, Explore and chat. */
+export function loadSpendRows(db: SQLiteDatabase): Promise<SpendRow[]> {
+  const cached = loaded.get(db);
+  if (cached) return cached;
+  const rows = db.getAllAsync<SpendRow>(
     `SELECT date, account,
             CASE WHEN lower(acct1) = 'expenses' THEN 'expenses' ELSE 'revenues' END AS root,
             payee, CASE WHEN note <> '' THEN note ELSE payee END AS title, amount, txn_ref AS txn
@@ -63,9 +67,11 @@ export async function loadSpendRows(db: SQLiteDatabase): Promise<SpendRow[]> {
      ORDER BY date`,
     today(),
   );
+  loaded.set(db, rows);
+  // Don't cache a failed read. A later mount can try this snapshot again.
+  void rows.catch(() => loaded.delete(db));
+  return rows;
 }
-
-const loaded = new WeakMap<SQLiteDatabase, Promise<SpendRow[]>>();
 
 /** The spend rows of the open ledger (null while loading); shared by every screen. */
 export function useSpendRows(db: SQLiteDatabase | null): SpendRow[] | null {
@@ -73,15 +79,7 @@ export function useSpendRows(db: SQLiteDatabase | null): SpendRow[] | null {
   useEffect(() => {
     if (!db) return;
     let live = true;
-    let promise = loaded.get(db);
-    if (!promise) {
-      promise = loadSpendRows(db);
-      loaded.set(db, promise);
-    }
-    promise.then(
-      (rows) => live && setState({ db, rows }),
-      () => loaded.delete(db),
-    );
+    loadSpendRows(db).then((rows) => live && setState({ db, rows }), () => {});
     return () => {
       live = false;
     };
@@ -236,23 +234,13 @@ export function periodTotals(rows: SpendRow[], periods: Period[]) {
 
 // --- colours ------------------------------------------------------------------
 
-/** Muted categorical colours on the Pearl palette, given to categories by all-time spend. */
+/** Penny's category colours, in order of all-time spending. */
 export const PALETTE = [
-  '#E6E0D6',
-  '#D2A56E',
-  '#8FB69B',
-  '#B7A2C8',
-  '#E58A7A',
-  '#7FA6C4',
-  '#A9B26F',
-  '#6FB3AE',
-  '#D48FA8',
-  '#C98F62',
-  '#8C93B8',
-  '#B5A58A',
+  '#F4DEB6', '#CBB8E5', '#A1C7CE', '#E8B299',
+  '#BDD0A6', '#E4B6C9', '#A8B7DC', '#D8C797',
 ];
-export const NEUTRAL = '#5A554E';
-const BACKDROP = '#141311';
+export const NEUTRAL = '#645D68';
+const BACKDROP = '#19161B';
 
 const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 
@@ -265,7 +253,7 @@ export function mix(a: string, b: string, t: number) {
 /** Text colour for a fill: near-black on light fills, ivory on dark ones. */
 export function ink(color: string) {
   const [r, g, b] = channels(color);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? '#171512' : '#F5F1EA';
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? '#211B20' : '#F6F1EA';
 }
 
 /** The i-th child's colour from its parent's: alternately darker and lighter. */
@@ -277,8 +265,12 @@ function shade(color: string, index: number) {
 
 const category = (account: string) => account.split(':').slice(0, 2).join(':');
 
+const colorCache = new WeakMap<SpendRow[], Map<string, string>>();
+
 /** Each category's colour, by all-time spend, so a category keeps its colour in every month. */
 export function categoryColors(rows: SpendRow[]) {
+  const cached = colorCache.get(rows);
+  if (cached) return cached;
   const totals = new Map<string, number>();
   for (const row of rows) {
     if (row.root !== 'expenses') continue;
@@ -289,6 +281,7 @@ export function categoryColors(rows: SpendRow[]) {
   [...totals.entries()]
     .sort((a, b) => b[1] - a[1])
     .forEach(([key], i) => colors.set(key, i < PALETTE.length ? PALETTE[i] : mix(PALETTE[i % PALETTE.length], BACKDROP, 0.35)));
+  colorCache.set(rows, colors);
   return colors;
 }
 

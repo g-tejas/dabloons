@@ -73,7 +73,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   } catch {
-    throw new ApiError(`Could not reach dabloons at ${base}`);
+    throw new ApiError(`Could not reach the server at ${base}`);
   }
 
   if (response.status === 401) throw unpaired();
@@ -166,7 +166,7 @@ export const dabloonsApi = {
     request<{ run: string }>('/v1/transactions/comment', json('POST', { id, revision, comment })),
 };
 
-/** An attachment sent in the chat, as an image source (with this device's token). */
+/** Authenticated source for a sent photo or an on-demand document preview. */
 export function attachmentSource(id: string): { uri: string; headers: Record<string, string> } {
   return { uri: `${apiUrl()}/v1/chat/attachments/${encodeURIComponent(id)}`, headers: authHeaders() };
 }

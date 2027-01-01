@@ -352,11 +352,11 @@ export async function serve(options: ServeOptions): Promise<void> {
     if (answer === undefined) {
       void task.answer.then(async () => {
         if (!(await agent.unread())[task.id]) return;
-        await notifier.send({ title: "dabloons", body: "You have a new message.", url: `dabloons://chat/${task.id}`, threadId: `chat-${task.id}` });
+        await notifier.send({ title: "Penny", body: "You have a new message.", url: `dabloons://chat/${task.id}`, threadId: `chat-${task.id}` });
       }).catch(() => log.warn("Could not notify about a Siri reply"));
       return reply.status(202).send({ accepted: true });
     }
-    return { answer: answer ?? "Check the Siri chat in dabloons for details." };
+    return { answer: answer ?? "Check the Siri chat in Penny for details." };
   });
 
   // The intent needs an admission receipt, not the user's transcript or a model round trip.

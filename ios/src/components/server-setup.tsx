@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Linking from 'expo-linking';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppColors, Numerals } from '@/constants/theme';
@@ -20,12 +20,12 @@ export function ServerSetup({ unpairedUrl }: { unpairedUrl?: string }) {
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView behavior="padding" style={styles.setup}>
-        <Text style={styles.icon}>🪙</Text>
+        <Image accessible={false} source={require('../../assets/images/penny.png')} style={styles.icon} />
         <Text style={styles.title}>{unpairedUrl ? 'Pair again' : 'Connect to your server'}</Text>
         <Text style={styles.body}>
           {unpairedUrl
             ? `${unpairedUrl.replace(/^https?:\/\//, '')} no longer knows this phone. Run \`dabloons pair\` on the server and scan the code.`
-            : 'dabloons reads your ledger from a dabloons server you run. Run `dabloons pair` on it, then scan the QR code it shows.'}
+            : 'Penny reads your ledger from a dabloons server you run. Run `dabloons pair` on it, then scan the QR code it shows.'}
         </Text>
         <PairServer initialUrl={fromLink?.url ?? unpairedUrl} initialCode={fromLink?.code} key={link ?? ''} />
       </KeyboardAvoidingView>
@@ -173,8 +173,8 @@ function QrScanner({ visible, onClose, onScanned }: { visible: boolean; onClose:
           <View style={styles.noCamera}>
             <Text style={styles.body}>
               {permission && !permission.canAskAgain
-                ? 'Camera access is off for dabloons. Turn it on in Settings, or enter the URL and code by hand.'
-                : 'dabloons needs the camera to scan the code.'}
+                ? 'Camera access is off for Penny. Turn it on in Settings, or enter the URL and code by hand.'
+                : 'Penny needs the camera to scan the code.'}
             </Text>
           </View>
         )}
@@ -187,7 +187,7 @@ function QrScanner({ visible, onClose, onScanned }: { visible: boolean; onClose:
 const styles = StyleSheet.create({
   screen: { backgroundColor: AppColors.background, flex: 1 },
   setup: { flex: 1, gap: 14, justifyContent: 'center', paddingBottom: 60, paddingHorizontal: 24 },
-  icon: { fontSize: 44 },
+  icon: { width: 60, height: 60, borderRadius: 15, borderCurve: 'continuous' },
   title: { color: AppColors.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
   body: { color: AppColors.textSecondary, fontSize: 15, lineHeight: 22, marginBottom: 8 },
   form: { gap: 10 },

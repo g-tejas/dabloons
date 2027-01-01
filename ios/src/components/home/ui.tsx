@@ -93,7 +93,7 @@ const DECIMAL = (1.5).toLocaleString().charAt(1);
 
 /** `-S$1,421.30` → `-`, `S$`, `1,421`, `.30`, ``. */
 export function splitMoney(text: string) {
-  const match = /^(-?)([^\d•-]*)([\d•][^]*?[\d•]|[\d•])(\D*)$/.exec(text);
+  const match = /^(-?)([^\d•-]*)([\d•][^]*?[\d•]|[\d•])([^\d•]*)$/.exec(text);
   if (!match) return { sign: '', lead: '', whole: text, fraction: '', tail: '' };
   const [, sign, lead, figures, tail] = match;
   const cut = figures.lastIndexOf(DECIMAL);

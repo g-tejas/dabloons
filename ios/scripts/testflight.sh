@@ -19,7 +19,7 @@ done
 
 rm -rf "$out"
 archive() {
-  xcodebuild -workspace ios/dabloons.xcworkspace -scheme dabloons -configuration Release \
+  xcodebuild -workspace ios/Penny.xcworkspace -scheme Penny -configuration Release \
     -destination generic/platform=iOS -archivePath "$out/dabloons.xcarchive" \
     -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$build" archive -quiet
 }

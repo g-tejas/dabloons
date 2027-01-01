@@ -13,7 +13,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildr
 import {
   AccessibilityInfo,
   AppState,
-  type AppStateStatus,
   type LayoutChangeEvent,
   StyleSheet,
   View,
@@ -207,11 +206,10 @@ function useReducedMotion() {
 }
 
 function useAppActive() {
-  const isActive = (state: AppStateStatus) => state !== 'background';
-  const [active, setActive] = useState(isActive(AppState.currentState));
+  const [active, setActive] = useState(AppState.currentState !== 'background');
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setActive(isActive(state)));
+    const subscription = AppState.addEventListener('change', (state) => setActive(state !== 'background'));
     return () => subscription.remove();
   }, []);
 

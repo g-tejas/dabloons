@@ -2,9 +2,11 @@ import { getLoadedFonts } from 'expo-font';
 import type { TextStyle } from 'react-native';
 
 /**
- * Pearl is dabloons' dark visual system: warm charcoal surfaces, ivory controls,
- * and restrained semantic colors. The app intentionally stays in dark mode.
+ * Penny: plum charcoal, cream figures and a gold coin for focus. Keep the
+ * neutral accent separate: chat bubbles and Explore's selected month stay ivory.
  */
+
+const coin = '#FFDA68';
 
 export const Colors = {
   light: {
@@ -34,36 +36,40 @@ export const Colors = {
     lavenderSoft: '#F6EAFB',
   },
   dark: {
-    text: '#F5F1EA',
-    textSecondary: '#B1AAA0',
-    textTertiary: '#787168',
-    background: '#100F0E',
-    backgroundElement: '#272521',
-    backgroundSelected: '#34312C',
-    surface: '#1B1A18',
-    surfaceMuted: '#272521',
-    glass: 'rgba(28,27,24,0.90)',
-    glassBorder: 'rgba(230,224,214,0.18)',
-    tabIconSelected: '#C7C2BB',
+    text: '#F6F1EA',
+    textSecondary: '#BFB6C0',
+    textTertiary: '#BFB6C0',
+    background: '#19161B',
+    backgroundElement: '#342F37',
+    backgroundSelected: '#403942',
+    surface: '#252127',
+    surfaceMuted: '#342F37',
+    glass: 'rgba(37,33,39,0.90)',
+    glassBorder: 'rgba(246,241,234,0.18)',
+    tabIconSelected: coin,
     tabIconUnselected: '#77736D',
-    border: '#38342F',
+    border: '#48414A',
+    coin,
+    paper: '#FFF3DB',
+    paperInk: '#211B20',
+    paperMuted: '#665B51',
     accent: '#E6E0D6',
     accentStrong: '#F3EDE4',
-    accentSoft: '#34312C',
+    accentSoft: '#403942',
     accentText: '#171512',
-    drawerTint: 'rgba(10,9,8,0.52)',
-    glassTint: 'rgba(28,27,24,0.92)',
-    surfaceElevated: '#272521',
-    surfaceSelected: '#34312C',
-    positive: '#8FB69B',
-    positiveSoft: '#1D2A22',
-    warning: '#D2A56E',
-    warningSoft: '#302419',
-    danger: '#FF827A',
-    dangerSoft: '#351A18',
-    dangerSurface: '#351A18',
-    lavender: '#B7A2C8',
-    lavenderSoft: '#2A2230',
+    drawerTint: 'rgba(20,17,22,0.52)',
+    glassTint: 'rgba(37,33,39,0.92)',
+    surfaceElevated: '#342F37',
+    surfaceSelected: '#403942',
+    positive: '#9CD9B6',
+    positiveSoft: '#20342C',
+    warning: '#FF8843',
+    warningSoft: '#473026',
+    danger: '#FF9589',
+    dangerSoft: '#442427',
+    dangerSurface: '#442427',
+    lavender: '#CBB8E5',
+    lavenderSoft: '#352A40',
   },
 } as const;
 

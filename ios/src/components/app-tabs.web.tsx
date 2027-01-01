@@ -1,9 +1,16 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Tabs } from 'expo-router';
+import type { ColorValue } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useDabloons } from '@/state/dabloons';
+
+function icon(name: keyof typeof MaterialIcons.glyphMap) {
+  return function TabIcon({ color, size }: { color: ColorValue; size: number }) {
+    return <MaterialIcons color={typeof color === 'string' ? color : undefined} name={name} size={size} />;
+  };
+}
 
 export default function AppTabs() {
   const scheme = useColorScheme();
@@ -29,16 +36,14 @@ export default function AppTabs() {
       <Tabs.Screen
         name="(home)"
         options={{
-          tabBarIcon: ({ color, size }) => <MaterialIcons color={color} name="home" size={size} />,
+          tabBarIcon: icon('home'),
           title: 'Home',
         }}
       />
       <Tabs.Screen
         name="(activity)"
         options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="history" size={size} />
-          ),
+          tabBarIcon: icon('history'),
           title: 'Transactions',
         }}
       />
@@ -47,27 +52,21 @@ export default function AppTabs() {
         options={{
           tabBarBadge: staged.length || undefined,
           tabBarBadgeStyle: { backgroundColor: theme.danger, color: '#FFFFFF', fontSize: 10 },
-          tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="fact-check" size={size} />
-          ),
+          tabBarIcon: icon('fact-check'),
           title: 'Review',
         }}
       />
       <Tabs.Screen
         name="(assistant)"
         options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="auto-awesome" size={size} />
-          ),
+          tabBarIcon: icon('auto-awesome'),
           title: 'AI',
         }}
       />
       <Tabs.Screen
         name="(accounts)"
         options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="account-balance" size={size} />
-          ),
+          tabBarIcon: icon('account-balance'),
           title: 'Accounts',
         }}
       />

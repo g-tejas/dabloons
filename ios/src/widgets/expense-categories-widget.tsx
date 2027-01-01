@@ -34,9 +34,9 @@ const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvir
   // The widget runtime does not flatten nested child arrays: a mapped list must
   // be a container's only child.
   const isFullColor = environment.widgetRenderingMode == null || environment.widgetRenderingMode === 'fullColor';
-  const primary = isFullColor ? '#F5F1EA' : '#FFFFFF';
-  const secondary = isFullColor ? '#B1AAA0' : '#D1D1D6';
-  const tertiary = isFullColor ? '#787168' : '#A1A1A6';
+  const primary = isFullColor ? '#FFF3DB' : '#FFFFFF';
+  const secondary = isFullColor ? '#BFB6C0' : '#D1D1D6';
+  const tertiary = isFullColor ? '#BFB6C0' : '#A1A1A6';
   const slices = props.slices || [];
   const ring = 128;
   const data =
@@ -46,7 +46,7 @@ const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvir
           y: slice.amount,
           color: isFullColor ? slice.color : primary,
         }))
-      : [{ x: 'none', y: 1, color: isFullColor ? '#2A2724' : '#FFFFFF33' }];
+      : [{ x: 'none', y: 1, color: isFullColor ? '#342F37' : '#FFFFFF33' }];
 
   const Ring = () => {
     'use no memo';
@@ -120,7 +120,7 @@ const CategoriesWidget = (props: CategoriesWidgetProps, environment: WidgetEnvir
   return (
     <ZStack
       modifiers={[
-        containerBackground('#1B1A18', 'widget'),
+        containerBackground('#19161B', 'widget'),
         clipShape('containerRelativeShape'),
         frame({ maxHeight: Infinity, maxWidth: Infinity }),
       ]}>

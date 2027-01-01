@@ -10,7 +10,7 @@ const symbols = {
   'menu-outline': 'line.3.horizontal', 'create-outline': 'square.and.pencil', 'settings-outline': 'gearshape',
   'search-outline': 'magnifyingglass', checkmark: 'checkmark',
   'pie-chart-outline': 'chart.pie', 'bar-chart-outline': 'chart.bar', 'trending-up-outline': 'chart.line.uptrend.xyaxis',
-  'sync-outline': 'arrow.triangle.2.circlepath',
+  'arrow-up-outline': 'arrow.up.right',
 } as const;
 
 export function ChatIcon({ name, color, size }: { name: keyof typeof symbols; color: string; size: number }) {

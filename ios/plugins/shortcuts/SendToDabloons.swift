@@ -4,7 +4,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 struct SendToDabloons: AppIntent {
-  static let title: LocalizedStringResource = "Send to dabloons"
+  static let title: LocalizedStringResource = "Send to Penny"
   static let description = IntentDescription("Send text, photos or files to the AI agent. Find replies in the Shortcuts chat.")
   static let openAppWhenRun = false
 
@@ -26,13 +26,13 @@ struct SendToDabloons: AppIntent {
 
   static var parameterSummary: some ParameterSummary {
     When(\.$files, .hasAnyValue) {
-      Summary("Send \(\.$files) to dabloons") {
+      Summary("Send \(\.$files) to Penny") {
         \.$input
         \.$instructions
         \.$source
       }
     } otherwise: {
-      Summary("Send \(\.$input) to dabloons") {
+      Summary("Send \(\.$input) to Penny") {
         \.$files
         \.$instructions
         \.$source
@@ -56,7 +56,7 @@ private struct TextInputResolver: Resolver {
 
 // Siri resolves the required string in a second turn; Shortcuts can supply it directly.
 struct AskDabloons: AppIntent {
-  static let title: LocalizedStringResource = "Ask dabloons"
+  static let title: LocalizedStringResource = "Ask Penny"
   static let description = IntentDescription("Ask a question about your ledger and hear the answer. This action can’t make changes.")
   static let openAppWhenRun = false
   static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
@@ -65,7 +65,7 @@ struct AskDabloons: AppIntent {
   var question: String
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Ask dabloons \(\.$question)")
+    Summary("Ask Penny \(\.$question)")
   }
 
   func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
@@ -77,9 +77,9 @@ struct AskDabloons: AppIntent {
 struct DabloonsShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(intent: SendToDabloons(), phrases: ["Send to \(.applicationName)"],
-                shortTitle: "Send to dabloons", systemImageName: "paperplane")
+                shortTitle: "Send to Penny", systemImageName: "paperplane")
     AppShortcut(intent: AskDabloons(), phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) a question"],
-                shortTitle: "Ask dabloons", systemImageName: "bubble.left.and.text.bubble.right")
+                shortTitle: "Ask Penny", systemImageName: "bubble.left.and.text.bubble.right")
   }
 }
 

@@ -9,6 +9,7 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ServerSetup } from '@/components/server-setup';
 import { ShareIntake } from '@/components/share-intake';
+import { clearFilePreview } from '@/lib/file-preview';
 import { usePushNotifications } from '@/lib/notifications';
 import { serverToken, useServer } from '@/lib/server';
 import { DabloonsProvider } from '@/state/dabloons';
@@ -34,6 +35,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     void SplashScreen.hideAsync();
+    try { clearFilePreview(); } catch { /* A cache cleanup must not block launch. */ }
   }, []);
 
   usePushNotifications();

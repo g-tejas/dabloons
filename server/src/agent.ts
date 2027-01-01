@@ -241,7 +241,7 @@ export class Agent {
       const result = await agent.#postChat(args, requestId);
       if (result.status === "busy") throw new AgentError("The chat is busy. Don't interrupt it.");
       if (args.notify && result.status === "sent") {
-        await notifier.send({ title: "dabloons", body: "You have a new message.", url: `dabloons://chat/${result.id}`, threadId: `chat-${result.id}` })
+        await notifier.send({ title: "Penny", body: "You have a new message.", url: `dabloons://chat/${result.id}`, threadId: `chat-${result.id}` })
           .catch((error) => log.warn(`Chat push failed: ${error}`));
       }
       return { output: [{ type: "text" as const, text: `Posted to chat ${result.id}.` }] };

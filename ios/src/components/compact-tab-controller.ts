@@ -1,16 +1,16 @@
 import type { ScrollGeometry } from '@expo/ui/swift-ui';
 import type { ModifierConfig } from '@expo/ui/swift-ui/modifiers';
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import type { ScrollView } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import {
-  runOnJS,
   useAnimatedScrollHandler,
   useSharedValue,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 let compact = false;
 const listeners = new Set<() => void>();
-const scrollRefs = new Map<string, { current: ScrollView | null }>();
+const scrollRefs = new Map<string, { current: ScrollViewInstance | null }>();
 const pendingScrolls = new Map<string, boolean>();
 
 function setCompact(next: boolean) {
@@ -43,7 +43,7 @@ function scrollToTop(key: string, animated = true) {
 }
 
 function useCollapsingScroll(key?: string) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useSharedValue(0);
   const anchor = useSharedValue(0);
 
@@ -75,16 +75,16 @@ function useCollapsingScroll(key?: string) {
       scrollY.value = offset;
       if (offset <= 28) {
         anchor.value = offset;
-        runOnJS(setCompact)(false);
+        scheduleOnRN(setCompact, false);
         return;
       }
       const travel = offset - anchor.value;
       if (travel > 10) {
         anchor.value = offset;
-        runOnJS(setCompact)(true);
+        scheduleOnRN(setCompact, true);
       } else if (travel < -10) {
         anchor.value = offset;
-        runOnJS(setCompact)(false);
+        scheduleOnRN(setCompact, false);
       }
     },
   });

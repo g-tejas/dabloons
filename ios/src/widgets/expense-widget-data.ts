@@ -1,12 +1,10 @@
 import { formatCompactMoney } from '@/lib/format';
 import type { MonthSpend } from '@/lib/ledger-db';
 import { hiddenMoney } from '@/lib/privacy';
+import { NEUTRAL } from '@/lib/spend-tree';
 import type { CategoriesWidgetProps } from '@/widgets/expense-categories-widget';
 import type { ExpensesWidgetProps } from '@/widgets/expenses-widget';
 
-/** Muted categorical colours on the Pearl palette (as the Home donut); "other" is grey. */
-const CATEGORY_COLORS = ['#E6E0D6', '#D2A56E', '#8FB69B', '#B7A2C8', '#E58A7A'];
-const OTHER_COLOR = '#5A554E';
 const TOP_CATEGORIES = 4;
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -61,13 +59,13 @@ export function buildExpenseWidgets(spend: MonthSpend, hidden = false) {
   const head = spend.categories.slice(0, TOP_CATEGORIES);
   const rest = sum(spend.categories.slice(TOP_CATEGORIES).map((category) => category.amount));
   const slices = [
-    ...head.map((category, index) => ({
+    ...head.map((category) => ({
       // Short names are acronyms (ai → AI); the rest are capitalised.
       name: category.name.length <= 2 ? category.name.toUpperCase() : category.name.charAt(0).toUpperCase() + category.name.slice(1),
       amount: category.amount,
-      color: CATEGORY_COLORS[index % CATEGORY_COLORS.length],
+      color: category.color,
     })),
-    ...(rest > 0 ? [{ name: 'Other', amount: rest, color: OTHER_COLOR }] : []),
+    ...(rest > 0 ? [{ name: 'Other', amount: rest, color: NEUTRAL }] : []),
   ];
   const positive = sum(spend.categories.map((category) => category.amount));
   const categories: CategoriesWidgetProps = {

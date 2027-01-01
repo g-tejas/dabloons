@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', height: BAR_HEIGHT + 34 },
   column: { alignItems: 'center', flex: 1 },
   barSlot: { alignItems: 'center', height: BAR_HEIGHT + 16, justifyContent: 'flex-end', width: '100%' },
-  bar: { backgroundColor: '#4A4640', borderRadius: 3, width: '58%' },
+  bar: { backgroundColor: AppColors.border, borderRadius: 3, width: '58%' },
   barOn: { backgroundColor: AppColors.accent },
   barCompare: { backgroundColor: AppColors.textTertiary },
   amount: { color: AppColors.text, fontSize: 10, ...Numerals, fontWeight: '700', marginBottom: 3, position: 'absolute', top: 0, width: 80, textAlign: 'center' },

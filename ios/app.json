@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "dabloons",
+    "name": "Penny",
     "slug": "dabloons",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,6 @@
     "scheme": "dabloons",
     "userInterfaceStyle": "dark",
     "ios": {
-      "icon": "./assets/dabloons.icon",
       "bundleIdentifier": "com.gtejas.dabloons",
       "infoPlist": {
         "EXDevMenuIsOnboardingFinished": true,
@@ -23,7 +22,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FF8843",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -39,10 +38,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#100F0E"
+          "backgroundColor": "#19161B"
         }
       ],
-      "./plugins/with-ios-27-scenes",
       "./plugins/with-shortcuts",
       [
         "expo-widgets",
@@ -50,7 +48,7 @@
           "widgets": [
             {
               "name": "DabloonsNetWorth",
-              "displayName": "dabloons",
+              "displayName": "Penny",
               "description": "Your net worth and balance sheet at a glance.",
               "ios": {
                 "contentMarginsDisabled": true,
@@ -102,7 +100,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "dabloons uses the camera to scan your server's pairing QR code and to photograph receipts for the AI chat.",
+          "cameraPermission": "Penny uses the camera to scan your server's pairing QR code and to photograph or scan receipts and statements for the AI chat.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
@@ -111,12 +109,11 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "dabloons lets you attach photos to the AI chat.",
-          "cameraPermission": "dabloons uses the camera to scan your server's pairing QR code and to photograph receipts for the AI chat.",
+          "photosPermission": "Penny lets you attach photos to the AI chat.",
+          "cameraPermission": "Penny uses the camera to scan your server's pairing QR code and to photograph or scan receipts and statements for the AI chat.",
           "microphonePermission": false
         }
       ],
-      "./plugins/with-share-extension-name",
       "./plugins/with-private-fonts",
       [
         "expo-share-intent",
@@ -126,6 +123,7 @@
             "NSExtensionActivationSupportsFileWithMaxCount": 10
           },
           "iosShareExtensionName": "DabloonsShare",
+          "iosShareExtensionDisplayName": "Penny",
           "disableAndroid": true
         }
       ]

@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   perText: { color: AppColors.textSecondary, fontSize: 11, fontWeight: '700' },
   perTextOn: { color: AppColors.accentText },
   headline: { alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between', marginTop: 2 },
-  total: { color: AppColors.text, flexShrink: 1, fontSize: 38, ...Numerals, fontWeight: '700', letterSpacing: -1.2 },
+  total: { color: AppColors.paper, flexShrink: 1, fontSize: 38, ...Numerals, fontWeight: '700', letterSpacing: -1.2 },
   totalUnit: { color: AppColors.textTertiary, fontSize: 17, fontWeight: '600', letterSpacing: 0 },
   change: { alignItems: 'flex-end', gap: 2, paddingBottom: 7 },
   changeValue: { fontSize: 14 },

@@ -10,8 +10,8 @@ enum ShortcutError: LocalizedError {
     case .empty: return "Provide text or a non-empty file."
     case .tooLarge: return "Shorten the input or send fewer files (up to 10, 20 MB each)."
     case .image: return "Could not read this image."
-    case .pairing: return "Open dabloons and check your server pairing."
-    case .rejected(let code): return "The server declined this submission (\(code)). Check the AI agent in dabloons."
+    case .pairing: return "Open Penny and check your server pairing."
+    case .rejected(let code): return "The server declined this submission (\(code)). Check the AI agent in Penny."
     }
   }
 }
@@ -86,11 +86,11 @@ actor ShortcutOutbox {
     let (data, response) = try await session.data(for: request)
     switch (response as? HTTPURLResponse)?.statusCode {
     case 200: return try JSONDecoder().decode(Answer.self, from: data).answer
-    case 202: return "That’s taking a little longer. Check the Siri chat in dabloons for the answer."
+    case 202: return "That’s taking a little longer. Check the Siri chat in Penny for the answer."
     case 401: throw ShortcutError.pairing
-    case 404: return "Update your dabloons server to use Ask dabloons."
-    case 409: return "Open dabloons and check your AI agent settings."
-    default: return "I couldn’t get an answer. Check the AI tab in dabloons."
+    case 404: return "Update your dabloons server to use Ask Penny."
+    case 409: return "Open Penny and check your AI agent settings."
+    default: return "I couldn’t get an answer. Check the AI tab in Penny."
     }
   }
 

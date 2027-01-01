@@ -3,8 +3,9 @@ import * as Application from 'expo-application';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SettingsSheet } from '@/components/settings-sheet';
 import { AppColors } from '@/constants/theme';
 import { statusText } from '@/lib/connectors';
 import { checkServer, type ServerCheck, unpairServer, useServer } from '@/lib/server';
@@ -50,14 +51,8 @@ export default function SettingsScreen() {
       : check.error;
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Settings</Text>
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
-          <Text style={styles.done}>Done</Text>
-        </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <SettingsSheet title="Settings">
+      <View style={styles.content}>
         <Text style={styles.section}>SERVER</Text>
         <View style={styles.card}>
           <View style={styles.row}>
@@ -148,10 +143,10 @@ export default function SettingsScreen() {
         </View>
 
         <Text style={styles.version}>
-          dabloons {Application.nativeApplicationVersion ?? ''} ({Application.nativeBuildVersion ?? ''})
+          Penny {Application.nativeApplicationVersion ?? ''} ({Application.nativeBuildVersion ?? ''})
         </Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+    </SettingsSheet>
   );
 }
 
@@ -160,11 +155,7 @@ function time(date: Date) {
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: AppColors.background, flex: 1 },
-  header: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 20 },
-  title: { color: AppColors.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
-  done: { color: AppColors.text, fontSize: 16, fontWeight: '600' },
-  content: { gap: 10, padding: 20, paddingBottom: 60 },
+  content: { gap: 10, paddingHorizontal: 20, paddingBottom: 60 },
   section: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1, marginTop: 14 },
   card: { backgroundColor: AppColors.surface, borderColor: AppColors.border, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   row: { alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 13 },

@@ -4,7 +4,7 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useContext, useEffect, useEffectEvent, useRef, useState, type PropsWithChildren } from 'react';
 import {
   AccessibilityInfo, ActionSheetIOS, ActivityIndicator, Alert, AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform,
-  Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View,
+  Pressable, StyleSheet, Text, TextInput, type TextInputInstance, useWindowDimensions, View,
 } from 'react-native';
 import DrawerLayout, {
   DrawerKeyboardDismissMode, DrawerState, type DrawerLayoutMethods,
@@ -62,7 +62,7 @@ type DrawerProps = PropsWithChildren<{ model: Model; hasDraft: boolean; focus: (
 export function ChatDrawer({ model, hasDraft, focus, attaching, children }: DrawerProps) {
   const { width } = useWindowDimensions();
   const drawer = useRef<DrawerLayoutMethods>(null);
-  const nameField = useRef<TextInput>(null);
+  const nameField = useRef<TextInputInstance>(null);
   const setCovered = useContext(ChatDrawerVisibility);
   const [visible, setVisible] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -201,14 +201,14 @@ export function ChatDrawer({ model, hasDraft, focus, attaching, children }: Draw
         <FlatList
           contentContainerStyle={s.list} data={rows} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => typeof item === 'string' ? item : item.id} showsVerticalScrollIndicator={false}
-          ListHeaderComponent={searching || rename ? null : (
+          ListHeaderComponent={searching || rename ? undefined : (
             <Pressable accessibilityLabel="Agent instructions" accessibilityRole="button" onPress={() => close(() => router.push('/instructions'))}
               style={({ pressed }) => [s.shortcut, pressed && s.pressed]}>
               <ChatIcon color={C.text} name="book-outline" size={20} />
               <Text style={s.shortcutText}>Agent instructions</Text>
             </Pressable>
           )}
-          ListEmptyComponent={historyError ? null : !sessions ? <ActivityIndicator color={C.textSecondary} style={s.placeholder} /> : (
+          ListEmptyComponent={historyError ? undefined : !sessions ? <ActivityIndicator color={C.textSecondary} style={s.placeholder} /> : (
             <Text style={s.placeholder}>{query.trim() ? 'No matching chats' : 'No chats yet'}</Text>
           )}
           renderItem={({ item }) => {

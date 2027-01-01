@@ -14,9 +14,9 @@ export async function printPairing(devices: DeviceRegistry, url: string | undefi
   const lines: string[] = [""];
   if (url) {
     lines.push(await QRCode.toString(`dabloons://pair?${new URLSearchParams({ url, code })}`, { type: "terminal", small: true, errorCorrectionLevel: "M" }));
-    lines.push("Pair the dabloons app: scan this with the iPhone camera, or in the app enter:", "", `  Server  ${url}`);
+    lines.push("Pair Penny: scan this with the iPhone camera, or in the app enter:", "", `  Server  ${url}`);
   } else {
-    lines.push("Pair the dabloons app: in the app enter this server's URL and:", "");
+    lines.push("Pair Penny: in the app enter this server's URL and:", "");
   }
   lines.push(`  Code    ${code}`, "", `The code works once, until ${until}. \`dabloons pair\` makes another.`, "");
   print(lines.join("\n"));

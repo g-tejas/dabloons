@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   hero: { gap: 0 },
   eyebrow: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   heroRow: { alignItems: 'baseline', flexDirection: 'row', gap: 4, marginTop: 6 },
-  heroValue: { color: AppColors.text, flexShrink: 1, fontSize: 46, ...Numerals, fontWeight: '700', letterSpacing: -1.6 },
+  heroValue: { color: AppColors.paper, flexShrink: 1, fontSize: 46, ...Numerals, fontWeight: '700', letterSpacing: -1.6 },
   heroUnit: { color: AppColors.textTertiary, fontSize: 20, fontWeight: '600' },
   heroSub: { color: AppColors.textSecondary, fontSize: 14, marginTop: 4 },
   share: { borderRadius: 4, flexDirection: 'row', gap: 2, height: 8, marginTop: 20, overflow: 'hidden' },

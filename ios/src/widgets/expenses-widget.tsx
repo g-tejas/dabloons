@@ -29,20 +29,20 @@ const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironme
   'use no memo';
 
   const isFullColor = environment.widgetRenderingMode == null || environment.widgetRenderingMode === 'fullColor';
-  const primary = isFullColor ? '#F5F1EA' : '#FFFFFF';
-  const secondary = isFullColor ? '#B1AAA0' : '#D1D1D6';
-  const usualColor = isFullColor ? '#9C958B' : '#FFFFFF99';
+  const primary = isFullColor ? '#FFF3DB' : '#FFFFFF';
+  const secondary = isFullColor ? '#BFB6C0' : '#D1D1D6';
+  const usualColor = isFullColor ? '#BFB6C0' : '#FFFFFF99';
   const under = isFullColor ? '#E6E0D6' : '#FFFFFF';
-  const over = isFullColor ? '#FF827A' : '#FFFFFF';
+  const over = isFullColor ? '#FF9589' : '#FFFFFF';
   // Spending less is positive.
   const paceColor =
     props.paceDirection === 'down'
       ? isFullColor
-        ? '#8FB69B'
+        ? '#9CD9B6'
         : primary
       : props.paceDirection === 'up'
         ? isFullColor
-          ? '#FF827A'
+          ? '#FF9589'
           : primary
         : secondary;
   const ghost = props.ghost || [];
@@ -55,11 +55,11 @@ const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironme
     'use no memo';
 
     return (
-      <ZStack alignment="bottom" modifiers={[frame({ height, maxWidth: Infinity })]}>
+      <ZStack alignment="bottom" modifiers={[frame({ height })]}>
         <HStack
           alignment="bottom"
           spacing={1.5}
-          modifiers={[frame({ height, maxWidth: Infinity, alignment: 'bottom' })]}>
+          modifiers={[frame({ height, alignment: 'bottom' })]}>
           {ghost.map((g, i) => {
             const c = i < current.length ? current[i] : -1;
             return (
@@ -67,10 +67,7 @@ const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironme
                 key={i}
                 cornerRadius={1}
                 modifiers={[
-                  frame({
-                    height: c >= 0 ? Math.max(2, c * height) : 0,
-                    maxWidth: Infinity,
-                  }),
+                  frame({ height: c >= 0 ? Math.max(2, c * height) : 0 }),
                   foregroundStyle(c > g + 0.001 ? over : under),
                 ]}
               />
@@ -94,7 +91,7 @@ const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironme
           ruleStyle={{ color: '#00000000', lineWidth: 0 }}
           showGrid={false}
           type="line"
-          modifiers={[frame({ height, maxWidth: Infinity })]}
+          modifiers={[frame({ height })]}
         />
       </ZStack>
     );
@@ -104,7 +101,7 @@ const ExpensesWidget = (props: ExpensesWidgetProps, environment: WidgetEnvironme
     <ZStack
       alignment="topLeading"
       modifiers={[
-        containerBackground('#1B1A18', 'widget'),
+        containerBackground('#19161B', 'widget'),
         clipShape('containerRelativeShape'),
         frame({ maxHeight: Infinity, maxWidth: Infinity }),
       ]}>

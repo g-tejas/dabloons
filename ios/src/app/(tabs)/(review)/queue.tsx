@@ -20,12 +20,12 @@ import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handl
 import Animated, {
   Extrapolation,
   interpolate,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TransactionDetail } from '@/components/transaction-detail';
@@ -139,7 +139,7 @@ export default function ReviewQueueScreen() {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setCommentedCount((count) => count + 1);
     translateY.value = withTiming(-exitDistance * 1.6, { duration: 260 }, (finished) => {
-      if (finished) runOnJS(advance)(transaction.revision);
+      if (finished) scheduleOnRN(advance, transaction.revision);
     });
     dabloonsApi.commentOnTransaction(transaction.id, transaction.revision, comment).catch((cause: unknown) => {
       setCommentedCount((count) => count - 1);
@@ -153,7 +153,7 @@ export default function ReviewQueueScreen() {
       if (!current || processingRef.current) return;
       const direction = decision === 'confirm' ? 1 : -1;
       translateX.value = withTiming(direction * exitDistance, { duration: 240 }, (finished) => {
-        if (finished) runOnJS(commitDecision)(direction);
+        if (finished) scheduleOnRN(commitDecision, direction);
       });
       translateY.value = withTiming(18, { duration: 240 });
     },
@@ -173,7 +173,7 @@ export default function ReviewQueueScreen() {
       if (Math.abs(projectedX) >= SWIPE_THRESHOLD) {
         const direction = projectedX > 0 ? 1 : -1;
         translateX.value = withTiming(direction * exitDistance, { duration: 220 }, (finished) => {
-          if (finished) runOnJS(commitDecision)(direction);
+          if (finished) scheduleOnRN(commitDecision, direction);
         });
         translateY.value = withTiming(18, { duration: 220 });
       } else {
@@ -269,7 +269,7 @@ export default function ReviewQueueScreen() {
                     contentContainerStyle={styles.cardContent}
                     key={current.id}
                     showsVerticalScrollIndicator={false}>
-                    <TransactionDetail background={AppColors.surface} ink={AppColors.text} transaction={current} />
+                    <TransactionDetail receipt background={AppColors.paper} ink={AppColors.paperInk} transaction={current} />
                   </ScrollView>
                 </Animated.View>
               </GestureDetector>
@@ -425,7 +425,7 @@ function DecisionButton({
           glassEffectStyle="regular"
           isInteractive
           style={styles.actionGlass}
-          tintColor={accent ? 'rgba(230,224,214,0.90)' : AppColors.glassTint}>
+          tintColor={accent ? AppColors.coin : AppColors.glassTint}>
           {content}
         </GlassView>
       ) : (
@@ -469,10 +469,10 @@ const styles = StyleSheet.create({
   deck: { flex: 1, justifyContent: 'flex-start', position: 'relative' },
   nextCard: { backgroundColor: AppColors.surfaceMuted, borderColor: AppColors.border, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, bottom: 0, left: 10, overflow: 'hidden', paddingHorizontal: 24, paddingTop: 22, position: 'absolute', right: 10, top: 14, transform: [{ scale: 0.965 }] },
   nextCardTitle: { color: AppColors.textTertiary, fontSize: 14, fontWeight: '700' },
-  card: { backgroundColor: AppColors.surface, borderColor: AppColors.glassBorder, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, bottom: 16, left: 0, overflow: 'hidden', position: 'absolute', right: 0, shadowColor: '#000000', shadowOffset: { height: 16, width: 0 }, shadowOpacity: 0.32, shadowRadius: 24, top: 0 },
+  card: { backgroundColor: AppColors.paper, borderColor: AppColors.glassBorder, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, bottom: 16, left: 0, overflow: 'hidden', position: 'absolute', right: 0, shadowColor: '#000000', shadowOffset: { height: 16, width: 0 }, shadowOpacity: 0.32, shadowRadius: 24, top: 0 },
   cardContent: { padding: 22, paddingBottom: 32 },
   decisionBadge: { alignItems: 'center', borderRadius: 17, flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingVertical: 8, position: 'absolute', top: 20, zIndex: 3 },
-  confirmBadge: { backgroundColor: AppColors.accent, left: 20 },
+  confirmBadge: { backgroundColor: AppColors.coin, left: 20 },
   confirmBadgeText: { color: AppColors.accentText, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
   skipBadge: { backgroundColor: AppColors.backgroundSelected, right: 20 },
   skipBadgeText: { color: AppColors.text, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   actionText: { color: AppColors.text, fontSize: 14, fontWeight: '700' },
   actionTextAccent: { color: AppColors.accentText },
   actionFallback: { backgroundColor: AppColors.surfaceMuted, borderColor: AppColors.border, borderWidth: StyleSheet.hairlineWidth },
-  actionAccentFallback: { backgroundColor: AppColors.accent },
+  actionAccentFallback: { backgroundColor: AppColors.coin },
   centerState: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingBottom: 18, paddingHorizontal: 26 },
   stateCopy: { color: AppColors.textTertiary, fontSize: 13, marginTop: 12 },
   completeIcon: { alignItems: 'center', backgroundColor: AppColors.accent, borderRadius: 30, height: 60, justifyContent: 'center', width: 60 },

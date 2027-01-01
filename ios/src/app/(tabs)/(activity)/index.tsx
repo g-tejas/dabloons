@@ -27,18 +27,18 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   Extrapolation,
   interpolate,
-  runOnJS,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccountRoute, HoldForLedgerNames } from '@/components/account-name';
@@ -170,7 +170,7 @@ export default function TransactionsScreen() {
     if (!transition) return;
     progress.value = 0;
     progress.value = withTiming(1, TRANSITION, (finished) => {
-      if (finished) runOnJS(finishTransition)();
+      if (finished) scheduleOnRN(finishTransition);
     });
   }, [finishTransition, progress, transition]);
 
@@ -288,65 +288,52 @@ export default function TransactionsScreen() {
   );
 
   const swipeable = view.level === 'day' || view.level === 'month' || view.level === 'year';
-  const swipe = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(swipeable)
-        .maxPointers(1)
-        .activeOffsetX([-16, 16])
-        .failOffsetY([-14, 14])
-        .onUpdate((event) => {
-          if (busy.value) return;
-          dragX.value = event.translationX;
-        })
-        .onEnd((event) => {
-          if (busy.value) return;
-          runOnJS(onSwipeEnd)(event.translationX, event.velocityX);
-        }),
-    [busy, dragX, onSwipeEnd, swipeable],
-  );
+  const swipe = usePanGesture({
+    enabled: swipeable,
+    maxPointers: 1,
+    activeOffsetX: [-16, 16],
+    failOffsetY: [-14, 14],
+    onUpdate: (event) => {
+      if (!busy.value) dragX.value = event.translationX;
+    },
+    onDeactivate: (event) => {
+      if (!busy.value) scheduleOnRN(onSwipeEnd, event.translationX, event.velocityX);
+    },
+  });
 
-  const pullable = Boolean(PARENT[view.level]);
-  const pull = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(pullable)
-        .maxPointers(1)
-        .activeOffsetY(18)
-        .failOffsetX([-14, 14])
-        .onUpdate((event) => {
-          // Only from the top of the day list, so scrolling it still works.
-          if (busy.value || dayScroll.value > 2) return;
-          pullY.value = Math.max(0, event.translationY);
-        })
-        .onEnd((event) => {
-          if (busy.value || pullY.value === 0) return;
-          runOnJS(onPullEnd)(event.translationY, event.velocityY);
-        }),
-    [busy, dayScroll, onPullEnd, pullY, pullable],
-  );
+  const pull = usePanGesture({
+    enabled: Boolean(PARENT[view.level]),
+    maxPointers: 1,
+    activeOffsetY: 18,
+    failOffsetX: [-14, 14],
+    onUpdate: (event) => {
+      // Only from the top of the day list, so scrolling it still works.
+      if (busy.value || dayScroll.value > 2) return;
+      pullY.value = Math.max(0, event.translationY);
+    },
+    onDeactivate: (event) => {
+      if (busy.value || pullY.value === 0) return;
+      scheduleOnRN(onPullEnd, event.translationY, event.velocityY);
+    },
+  });
 
-  const pinch = useMemo(
-    () =>
-      Gesture.Pinch()
-        .onBegin((event) => {
-          if (busy.value) return;
-          focalX.value = event.focalX;
-          focalY.value = event.focalY;
-        })
-        .onUpdate((event) => {
-          if (busy.value) return;
-          pinchK.value = Math.min(2.8, Math.max(0.4, event.scale));
-          focalX.value = event.focalX;
-          focalY.value = event.focalY;
-        })
-        .onEnd(() => {
-          if (busy.value) return;
-          runOnJS(onPinchEnd)(pinchK.value, focalX.value, focalY.value);
-        }),
-    [busy, focalX, focalY, onPinchEnd, pinchK],
-  );
-  const gestures = useMemo(() => Gesture.Simultaneous(pinch, swipe, pull), [pinch, swipe, pull]);
+  const pinch = usePinchGesture({
+    onActivate: (event) => {
+      if (busy.value) return;
+      focalX.value = event.focalX;
+      focalY.value = event.focalY;
+    },
+    onUpdate: (event) => {
+      if (busy.value) return;
+      pinchK.value = Math.min(2.8, Math.max(0.4, event.scale));
+      focalX.value = event.focalX;
+      focalY.value = event.focalY;
+    },
+    onDeactivate: () => {
+      if (!busy.value) scheduleOnRN(onPinchEnd, pinchK.value, focalX.value, focalY.value);
+    },
+  });
+  const gestures = useSimultaneousGestures(pinch, swipe, pull);
 
   const shared = { progress, outFrom, outTo, inFrom, pinchK, focalX, focalY, dragX, pullY, sliding, layerSize };
   const renderLevel = (zoom: ZoomView) => (
@@ -1000,7 +987,8 @@ function transactionColor(transaction: Transaction, maxAmount: number) {
   return heatColor(size > 0 && maxAmount > 0 ? Math.log1p(size) / Math.log1p(maxAmount) : 0);
 }
 
-const HEAT_STOPS = ['#3A3128', '#E8B04A', '#E9762E', '#D8432F', '#A51D2D'];
+// Higher spend is brighter, not a warning. Keep the existing relative log scale.
+const HEAT_STOPS = ['#342F37', '#573328', '#844028', '#AC4B20', '#E97638', '#FFA960'];
 
 function heatColor(intensity: number) {
   const t = Math.max(0, Math.min(1, intensity)) * (HEAT_STOPS.length - 1);
@@ -1030,8 +1018,10 @@ function withAlpha(hex: string, alpha: number) {
 function readableOn(hex: string) {
   const value = hex.replace('#', '');
   const [r, g, b] = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.6 ? '#171512' : '#FFFFFF';
+  // Choose ink by relative luminance so intermediate apricots stay readable too.
+  const linear = (v: number) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return luminance > 0.18 ? '#100F0E' : '#FFFFFF';
 }
 
 // ---------------------------------------------------------------------------

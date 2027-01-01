@@ -5,11 +5,13 @@
  * they are. Everything is read as base64 for POST /v1/chat/messages, where the
  * server saves it for the agent (server/src/attachments.ts).
  */
+import { CameraView } from 'expo-camera';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import type { ShareIntentFile } from 'expo-share-intent';
+import { Image, Platform } from 'react-native';
 
 export type DraftAttachment = {
   key: string;
@@ -36,10 +38,37 @@ const key = () => `a${Date.now().toString(36)}${(counter++).toString(36)}`;
 /** Take a photo with the camera; nothing when cancelled. */
 export async function takePhoto(): Promise<DraftAttachment[]> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) throw new AttachmentError('Allow camera access for dabloons in Settings to take a photo.');
+  if (!permission.granted) throw new AttachmentError('Allow camera access for Penny in Settings to take a photo.');
   const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
   if (result.canceled) return [];
   return Promise.all(result.assets.map((asset) => fromPhoto(asset)));
+}
+
+export const canScan = Platform.OS === 'ios' && CameraView.isDocumentScannerAvailable;
+
+/** Keep the pages in order as images: the model sees them directly, unlike an image-only PDF. */
+export async function scanDocument(limit: number): Promise<DraftAttachment[]> {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) throw new AttachmentError('Allow camera access for Penny in Settings to scan documents.');
+  const scan = await CameraView.scanDocumentAsync({ quality: 0.9 });
+  if (!scan) return [];
+  try {
+    if (scan.pages.length > limit) {
+      throw new AttachmentError(`This scan has ${scan.pages.length} pages. Scan up to ${limit} at a time or attach a PDF from Files.`);
+    }
+    // Don't decode a whole statement's worth of full-resolution images at once.
+    const pages: DraftAttachment[] = [];
+    for (const [index, uri] of scan.pages.entries()) {
+      const { width, height } = await Image.getSize(uri);
+      pages.push(await fromPhoto({ uri, width, height, fileName: `Scan page ${index + 1}` }));
+    }
+    return pages;
+  } finally {
+    // Only the resized copies belong to the draft.
+    for (const uri of scan.pages) {
+      try { new File(uri).delete(); } catch { /* The system can purge its cache. */ }
+    }
+  }
 }
 
 /** Pick photos from the library (no permission needed: the system picker only hands over what is chosen). */

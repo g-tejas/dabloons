@@ -15,6 +15,7 @@ export default function TransactionsLayout() {
         headerTitleStyle: { color: theme.text },
         headerTintColor: theme.accent,
       }}>
-      <Stack.Screen name="index" options={{ headerLargeTitle: false, title: 'Transactions' }} />    </Stack>
+      <Stack.Screen name="index" options={{ headerLargeTitle: false, title: 'Transactions' }} />
+    </Stack>
   );
 }

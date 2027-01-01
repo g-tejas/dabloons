@@ -271,8 +271,8 @@ const SPARK_HEIGHT = 22;
 /** A small line of a balance over the range. */
 function Sparkline({ values, color }: { values: number[]; color: string }) {
   const path = useMemo(() => {
-    const p = Skia.Path.Make();
-    if (values.length < 2) return p;
+    const p = Skia.PathBuilder.Make();
+    if (values.length < 2) return p.detach();
     const low = Math.min(...values);
     const span = Math.max(...values) - low;
     values.forEach((value, i) => {
@@ -281,7 +281,7 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
       if (i) p.lineTo(x, y);
       else p.moveTo(x, y);
     });
-    return p;
+    return p.detach();
   }, [values]);
   return (
     <Canvas style={styles.spark}>

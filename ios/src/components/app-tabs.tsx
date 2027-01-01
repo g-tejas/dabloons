@@ -1,5 +1,5 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { router, useSegments } from 'expo-router';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { createContext, useMemo, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 

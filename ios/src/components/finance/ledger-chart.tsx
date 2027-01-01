@@ -1,7 +1,4 @@
-/* eslint-disable react-hooks/immutability -- Reanimated shared values are intentionally mutated on the UI thread. */
-
 import {
-  Canvas,
   Circle,
   Group,
   LinearGradient,
@@ -13,15 +10,16 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import {
-  runOnJS,
   useAnimatedReaction,
   useDerivedValue,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
+import { ChartCanvas, CoinMarker } from '@/components/finance/coin-marker';
 import { AppColors, Numerals } from '@/constants/theme';
 import { formatDate, formatMoney } from '@/lib/format';
 import { percentChange, useMoney } from '@/lib/privacy';
@@ -89,7 +87,7 @@ export function LedgerChart({
   });
   const indicatorX = useDerivedValue(() => chart.coordinates[selectedIndex.value]?.x || 0);
   const indicatorY = useDerivedValue(() => chart.coordinates[selectedIndex.value]?.y || CHART_HEIGHT / 2);
-  const indicatorOpacity = useDerivedValue(() => scrubbing.value);
+  const coinOpacity = useDerivedValue(() => 1 - scrubbing.value);
   const indicatorStart = useDerivedValue(() => vec(indicatorX.value, 12));
   const indicatorEnd = useDerivedValue(() => vec(indicatorX.value, CHART_HEIGHT - 10));
 
@@ -101,24 +99,24 @@ export function LedgerChart({
   useAnimatedReaction(
     () => selectedIndex.value,
     (next, previous) => {
-      if (next !== previous) runOnJS(announceIndex)(next);
+      if (next !== previous) scheduleOnRN(announceIndex, next);
     },
-    [announceIndex],
   );
 
-  const gesture = Gesture.Pan()
-    .minDistance(0)
-    .onBegin((event) => {
+  const gesture = usePanGesture({
+    minDistance: 0,
+    onBegin: (event) => {
       scrubbing.value = withTiming(1, { duration: 120 });
       scrubProgress.value = Math.max(0, Math.min(1, event.x / width));
-    })
-    .onUpdate((event) => {
+    },
+    onUpdate: (event) => {
       scrubProgress.value = Math.max(0, Math.min(1, event.x / width));
-    })
-    .onFinalize(() => {
+    },
+    onFinalize: () => {
       scrubbing.value = withTiming(0, { duration: 180 });
       scrubProgress.value = withTiming(1, { duration: 220 });
-    });
+    },
+  });
 
   const selected = visiblePoints[displayedIndex] || visiblePoints.at(-1);
   const first = visiblePoints[0];
@@ -140,7 +138,7 @@ export function LedgerChart({
 
       <GestureDetector gesture={gesture}>
         <View style={{ height: CHART_HEIGHT }}>
-          <Canvas style={StyleSheet.absoluteFill}>
+          <ChartCanvas>
             <Path path={chart.areaPath}>
               <LinearGradient
                 colors={['rgba(230,224,214,0.20)', 'rgba(230,224,214,0.01)']}
@@ -156,17 +154,22 @@ export function LedgerChart({
               strokeWidth={3.5}
               style="stroke"
             />
-            <Group opacity={indicatorOpacity}>
+            {latest ? (
+              <Group opacity={coinOpacity}>
+                <CoinMarker {...chart.coordinates[chart.coordinates.length - 1]} />
+              </Group>
+            ) : null}
+            <Group opacity={scrubbing}>
               <Line
                 color={AppColors.glassBorder}
                 p1={indicatorStart}
                 p2={indicatorEnd}
                 strokeWidth={1}
               />
-              <Circle color={AppColors.text} cx={indicatorX} cy={indicatorY} r={8} />
-              <Circle color={AppColors.accentText} cx={indicatorX} cy={indicatorY} r={5} />
+              <Circle color={AppColors.background} cx={indicatorX} cy={indicatorY} r={6.5} />
+              <Circle color={AppColors.coin} cx={indicatorX} cy={indicatorY} r={4.5} />
             </Group>
-          </Canvas>
+          </ChartCanvas>
         </View>
       </GestureDetector>
 
@@ -176,6 +179,8 @@ export function LedgerChart({
           return (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={`Net worth range ${item.label}`}
+              accessibilityState={{ selected: selectedPeriod }}
               key={item.label}
               onPress={() => {
                 setPeriod(item.label);
@@ -289,13 +294,13 @@ const styles = StyleSheet.create({
   valueHeader: { gap: 3, paddingHorizontal: 4 },
   eyebrow: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700', letterSpacing: 1.1 },
   rollingValue: { alignItems: 'center', flexDirection: 'row', height: 56, overflow: 'hidden' },
-  valueCharacter: { color: AppColors.text, fontSize: 48, fontWeight: '500', letterSpacing: -2, lineHeight: 56 },
+  valueCharacter: { color: AppColors.paper, fontSize: 48, fontWeight: '500', letterSpacing: -2, lineHeight: 56 },
   digitWindow: { height: 56, overflow: 'hidden', width: 27 },
-  digit: { color: AppColors.text, fontSize: 48, ...Numerals, fontWeight: '500', height: 56, letterSpacing: -2, lineHeight: 56, textAlign: 'center' },
+  digit: { color: AppColors.paper, fontSize: 48, ...Numerals, fontWeight: '500', height: 56, letterSpacing: -2, lineHeight: 56, textAlign: 'center' },
   change: { fontSize: 14, ...Numerals, fontWeight: '600' },
   periods: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   period: { alignItems: 'center', borderRadius: 18, minWidth: 48, paddingHorizontal: 12, paddingVertical: 8 },
   periodSelected: { backgroundColor: AppColors.surfaceMuted },
   periodText: { color: AppColors.textTertiary, fontSize: 13, fontWeight: '700' },
-  periodTextSelected: { color: AppColors.text },
+  periodTextSelected: { color: AppColors.coin },
 });

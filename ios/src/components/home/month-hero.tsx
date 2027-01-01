@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Canvas, Circle, DashPathEffect, Group, Line, LinearGradient, Path, RoundedRect, Skia, type SkPath, vec } from '@shopify/react-native-skia';
+import { Circle, DashPathEffect, Group, Line, LinearGradient, Path, RoundedRect, Skia, type SkPath, vec } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
-import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
-import { Easing, interpolate, useDerivedValue, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import { GestureDetector, useCompetingGestures, usePanGesture, type PanGestureConfig } from 'react-native-gesture-handler';
+import { Easing, interpolate, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { ChartCanvas, CoinMarker } from '@/components/finance/coin-marker';
 import { AppColors, Numerals } from '@/constants/theme';
 import type { Budget, MonthPace } from '@/lib/ledger-db';
 import { useMoney } from '@/lib/privacy';
@@ -49,17 +50,13 @@ export function MonthHero({ pace, budget, onScrubbing }: { pace: MonthPace; budg
   const chart = useMemo(() => (width ? draw(pace, numbers, width) : null), [pace, numbers, width]);
 
   const progress = useSharedValue(0);
-  const pulse = useSharedValue(0);
   const drawn = chart !== null;
   useEffect(() => {
     if (!drawn) return;
     progress.set(withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic) }));
-    pulse.set(withDelay(1000, withRepeat(withTiming(1, { duration: 1500, easing: Easing.out(Easing.quad) }), 3, false)));
-  }, [drawn, progress, pulse]);
+  }, [drawn, progress]);
   const usualOpacity = useDerivedValue(() => interpolate(progress.get(), [0, 0.35], [0, 1], 'clamp'));
   const lateOpacity = useDerivedValue(() => interpolate(progress.get(), [0.75, 1], [0, 1], 'clamp'));
-  const haloRadius = useDerivedValue(() => 5 + pulse.get() * 12);
-  const haloOpacity = useDerivedValue(() => (pulse.get() > 0 ? (1 - pulse.get()) * 0.45 : 0));
 
   const month = monthName(pace.key);
   const day = selected;
@@ -71,22 +68,22 @@ export function MonthHero({ pace, budget, onScrubbing }: { pace: MonthPace; budg
     if (index !== selected) void Haptics.selectionAsync();
     setSelected(index);
   };
-  const scrub = (gesture: PanGesture) =>
-    gesture
-      .runOnJS(true)
-      .onStart((event) => {
-        onScrubbing(true);
-        pick(event.x);
-      })
-      .onUpdate((event) => pick(event.x))
-      .onEnd(() => {
-        setSelected(null);
-        onScrubbing(false);
-      });
-  const gesture = Gesture.Race(
-    scrub(Gesture.Pan().activeOffsetX([-6, 6]).failOffsetY([-12, 12])),
-    scrub(Gesture.Pan().activateAfterLongPress(220)),
-  );
+  const scrub = (activation: PanGestureConfig): PanGestureConfig => ({
+    ...activation,
+    runOnJS: true,
+    onActivate: (event) => {
+      onScrubbing(true);
+      pick(event.x);
+    },
+    onUpdate: (event) => pick(event.x),
+    onDeactivate: () => {
+      setSelected(null);
+      onScrubbing(false);
+    },
+  });
+  const slide = usePanGesture(scrub({ activeOffsetX: [-6, 6], failOffsetY: [-12, 12] }));
+  const hold = usePanGesture(scrub({ activateAfterLongPress: 220 }));
+  const gesture = useCompetingGestures(slide, hold);
 
   const status = paceLine(numbers, cash, limit ? 'budget pace' : 'your usual pace');
   const x = (index: number) => ((index + 0.5) / pace.length) * width;
@@ -118,7 +115,7 @@ export function MonthHero({ pace, budget, onScrubbing }: { pace: MonthPace; budg
           style={styles.chart}>
           {chart ? (
             <>
-              <Canvas style={StyleSheet.absoluteFill}>
+              <ChartCanvas>
                 {chart.usual ? (
                   <Path color={AppColors.textTertiary} opacity={usualOpacity} path={chart.usual} strokeCap="round" strokeWidth={1.6} style="stroke">
                     <DashPathEffect intervals={[0.1, 5]} />
@@ -157,9 +154,7 @@ export function MonthHero({ pace, budget, onScrubbing }: { pace: MonthPace; budg
 
                 {day === null ? (
                   <Group opacity={lateOpacity}>
-                    <Circle color={AppColors.accent} cx={todayX} cy={chart.y(numbers.spent)} opacity={haloOpacity} r={haloRadius} />
-                    <Circle color={AppColors.background} cx={todayX} cy={chart.y(numbers.spent)} r={6.5} />
-                    <Circle color={AppColors.accent} cx={todayX} cy={chart.y(numbers.spent)} r={4.5} />
+                    <CoinMarker x={todayX} y={chart.y(numbers.spent)} />
                   </Group>
                 ) : (
                   <>
@@ -168,10 +163,10 @@ export function MonthHero({ pace, budget, onScrubbing }: { pace: MonthPace; budg
                       <Circle color={AppColors.textTertiary} cx={x(day)} cy={chart.y(numbers.usual[day])} r={3} strokeWidth={1.5} style="stroke" />
                     ) : null}
                     <Circle color={AppColors.background} cx={x(day)} cy={chart.y(numbers.running[day])} r={6.5} />
-                    <Circle color={AppColors.accent} cx={x(day)} cy={chart.y(numbers.running[day])} r={4.5} />
+                    <Circle color={AppColors.coin} cx={x(day)} cy={chart.y(numbers.running[day])} r={4.5} />
                   </>
                 )}
-              </Canvas>
+              </ChartCanvas>
               {numbers.usual ? (
                 <Text style={[styles.usualTag, { top: chart.usualTag }]}>{limit ? 'budget' : 'usual'}</Text>
               ) : null}
@@ -228,10 +223,11 @@ function draw(pace: MonthPace, numbers: Numbers, width: number) {
   const origin = { x: 0, y: BASE };
 
   const line = smooth([origin, ...running.map((value, index) => ({ x: x(index), y: y(value) }))]);
-  const area = line.copy();
-  area.lineTo(x(pace.day - 1), BASE);
-  area.lineTo(0, BASE);
-  area.close();
+  const area = Skia.PathBuilder.MakeFromPath(line)
+    .lineTo(x(pace.day - 1), BASE)
+    .lineTo(0, BASE)
+    .close()
+    .detach();
 
   let heading: SkPath | null = null;
   let usualPath: SkPath | null = null;
@@ -261,11 +257,10 @@ function draw(pace: MonthPace, numbers: Numbers, width: number) {
 
 /** A smooth line through the points that never overshoots them (monotone cubic, as d3's curveMonotoneX). */
 function smooth(points: { x: number; y: number }[]) {
-  const path = Skia.Path.Make();
-  if (!points.length) return path;
-  path.moveTo(points[0].x, points[0].y);
+  const path = Skia.PathBuilder.Make();
   const n = points.length;
-  if (n < 2) return path;
+  if (n) path.moveTo(points[0].x, points[0].y);
+  if (n < 2) return path.detach();
   const dx: number[] = [];
   const slope: number[] = [];
   for (let i = 0; i < n - 1; i++) {
@@ -285,7 +280,7 @@ function smooth(points: { x: number; y: number }[]) {
     const h = dx[i] / 3;
     path.cubicTo(points[i].x + h, points[i].y + tangent[i] * h, points[i + 1].x - h, points[i + 1].y - tangent[i + 1] * h, points[i + 1].x, points[i + 1].y);
   }
-  return path;
+  return path.detach();
 }
 
 /** "S$1,372 under your usual pace", in sage; over it, in coral. */
@@ -317,7 +312,7 @@ const dayName = (key: string, index: number) =>
 
 const styles = StyleSheet.create({
   label: { color: AppColors.textSecondary, fontSize: 15, fontWeight: '600' },
-  heroValue: { color: AppColors.text, fontSize: 54, ...Numerals, fontWeight: '700', letterSpacing: -2, marginTop: 4 },
+  heroValue: { color: AppColors.paper, fontSize: 54, ...Numerals, fontWeight: '700', letterSpacing: -2, marginTop: 4 },
   heroMinor: { color: AppColors.textSecondary, fontSize: 28, fontWeight: '600', letterSpacing: -0.5 },
   paceRow: { alignItems: 'center', flexDirection: 'row', gap: 4, height: 20, marginTop: 2 },
   paceText: { fontSize: 15, fontWeight: '600' },

@@ -15,6 +15,7 @@ import { apiUrl, ApiError, authHeaders, unpaired } from '@/lib/api';
 import { serverKey } from '@/lib/server';
 import type { LedgerMeta, Posting, Transaction } from '@/lib/types';
 import { applySettings } from '@/lib/settings';
+import { categoryColors, loadSpendRows, NEUTRAL } from '@/lib/spend-tree';
 
 export type { SQLiteDatabase };
 
@@ -75,7 +76,7 @@ export async function downloadLedger(version?: string): Promise<Ledger | null> {
       headers: { ...authHeaders(), ...(version ? { 'If-None-Match': `"${version}"` } : {}) },
     });
   } catch {
-    throw new ApiError(`dabloons API unavailable at ${base}`);
+    throw new ApiError(`Server unavailable at ${base}`);
   }
   if (response.status === 304) return null;
   if (response.status === 401) throw unpaired();
@@ -373,13 +374,13 @@ export type MonthSpend = {
   /** Spend on each day of the 3 months before this one, oldest first. */
   previous: number[][];
   /** This month so far by expense category (expenses:x), largest first. */
-  categories: { name: string; amount: number }[];
+  categories: { name: string; amount: number; color: string }[];
 };
 
 /** Budget widgets use the same net expense postings as Home, including pending.
  * Without a budget preserve the existing reconciled spending widgets. */
 export async function loadMonthSpend(db: SQLiteDatabase, today: string, budget?: Budget): Promise<MonthSpend> {
-  const [days, categories] = await Promise.all([
+  const [days, categories, rows] = await Promise.all([
     db.getAllAsync<{ date: string; spend: number }>(
       budget ? `SELECT date, sum(amount) AS spend FROM postings WHERE acct1='expenses'
                 AND date BETWEEN date(?1, 'start of month') AND ?1 GROUP BY date` : `WITH ${LEDGER_CTES}
@@ -396,6 +397,7 @@ export async function loadMonthSpend(db: SQLiteDatabase, today: string, budget?:
        GROUP BY category ORDER BY amount DESC`,
       today,
     ),
+    loadSpendRows(db),
   ]);
   const [year, month, day] = today.split('-').map(Number);
   // Month keys (YYYY-MM) and lengths: the 3 before this one, oldest first, then this one.
@@ -410,7 +412,14 @@ export async function loadMonthSpend(db: SQLiteDatabase, today: string, budget?:
     const date = Number(row.date.slice(8, 10)) - 1;
     if (index >= 0 && date < series[index].length) series[index][date] = row.spend;
   }
-  return { day, daysInMonth: months[3].days, thisMonth: series[3], previous: series.slice(0, 3), categories, budget };
+  // Widget queries return only the second account segment, lowercased. Use
+  // Explore's all-time colour assignment, not this month's category ranking.
+  const colors = new Map<string, string>();
+  for (const [account, color] of categoryColors(rows)) colors.set(account.toLowerCase(), color);
+  return {
+    day, daysInMonth: months[3].days, thisMonth: series[3], previous: series.slice(0, 3), budget,
+    categories: categories.map((item) => ({ ...item, color: colors.get(`expenses:${item.name.toLowerCase()}`) ?? NEUTRAL })),
+  };
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -229,8 +230,8 @@ function outline(text: string): Outline {
 function Reader({ doc, refreshing, onRefresh }: { doc: AgentInstructions; refreshing: boolean; onRefresh: () => void }) {
   const { title, intro, sections } = useMemo(() => outline(doc.text), [doc.text]);
   const words = useMemo(() => doc.text.split(/\s+/).filter(Boolean).length, [doc.text]);
-  const scrollRef = useRef<ScrollView>(null);
-  const chipsRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const chipsRef = useRef<ScrollViewInstance>(null);
   const sectionY = useRef<number[]>([]);
   const chipX = useRef<number[]>([]);
   const [indexHeight, setIndexHeight] = useState(52);

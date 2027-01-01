@@ -2,8 +2,9 @@ import { Canvas, DashPathEffect, Line, Path, Skia, vec } from '@shopify/react-na
 import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { runOnJS } from 'react-native-reanimated';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { AccountName, HoldForLedgerNames } from '@/components/account-name';
 import { AppColors, Numerals } from '@/constants/theme';
@@ -79,17 +80,25 @@ export function InvestmentsChart({
   const at = scrub ?? dates.length - 1;
   const x = dates.length > 1 ? (at / (dates.length - 1)) * width : 0;
 
-  const pan = Gesture.Pan()
-    .minDistance(0)
-    .onBegin((event) => {
-      runOnJS(setScrub)(indexAt(event.x, width, dates.length));
-    })
-    .onUpdate((event) => {
-      runOnJS(setScrub)(indexAt(event.x, width, dates.length));
-    })
-    .onFinalize(() => {
-      runOnJS(setScrub)(null);
-    });
+  // Keep sub-day motion on the UI thread. Only a new day needs a React update.
+  const lastIndex = useSharedValue<number | null>(null);
+  const count = dates.length;
+  const pick = (event: { x: number }) => {
+    'worklet';
+    const index = indexAt(event.x, width, count);
+    if (index === lastIndex.value) return;
+    lastIndex.value = index;
+    scheduleOnRN(setScrub, index);
+  };
+  const pan = usePanGesture({
+    minDistance: 0,
+    onBegin: pick,
+    onUpdate: pick,
+    onFinalize: () => {
+      lastIndex.value = null;
+      scheduleOnRN(setScrub, null);
+    },
+  });
 
   const cash = useMoney();
   const focus = highlight ? series.find((item) => item.key === highlight) : undefined;
@@ -233,12 +242,11 @@ function drawSeries(series: Series[], mode: Mode, width: number) {
     const max = Math.max(1, ...(tops.at(-1) ?? [1]));
     const yAt = (v: number) => PAD_TOP + (1 - v / max) * inner;
     const items = series.map((item, k) => {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.moveTo(xAt(0), yAt(tops[k][0] ?? 0));
       for (let i = 1; i < n; i++) path.lineTo(xAt(i), yAt(tops[k][i]));
       for (let i = n - 1; i >= 0; i--) path.lineTo(xAt(i), yAt(k ? tops[k - 1][i] : 0));
-      path.close();
-      return { key: item.key, color: item.color, path };
+      return { key: item.key, color: item.color, path: path.close().detach() };
     });
     return { items, zero: null as number | null };
   }
@@ -249,7 +257,7 @@ function drawSeries(series: Series[], mode: Mode, width: number) {
   const span = high - low || 1;
   const yAt = (v: number) => PAD_TOP + (1 - (v - low) / span) * inner;
   const items = series.map((item) => {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     let open = false;
     item.values.forEach((v, i) => {
       if (v == null) {
@@ -260,7 +268,7 @@ function drawSeries(series: Series[], mode: Mode, width: number) {
       else path.moveTo(xAt(i), yAt(v));
       open = true;
     });
-    return { key: item.key, color: item.color, path };
+    return { key: item.key, color: item.color, path: path.detach() };
   });
   return { items, zero: yAt(0) };
 }
@@ -292,13 +300,13 @@ const styles = StyleSheet.create({
   modeSelected: { backgroundColor: AppColors.accent },
   modeText: { color: AppColors.textSecondary, fontSize: 12, fontWeight: '700' },
   modeTextSelected: { color: AppColors.accentText },
-  headline: { color: AppColors.text, fontSize: 34, ...Numerals, fontWeight: '700', letterSpacing: -0.8, marginTop: 4 },
+  headline: { color: AppColors.paper, fontSize: 34, ...Numerals, fontWeight: '700', letterSpacing: -0.8, marginTop: 4 },
   subline: { fontSize: 13, ...Numerals, fontWeight: '600', marginBottom: 6, marginTop: 2 },
   ranges: { flexDirection: 'row', gap: 6, justifyContent: 'space-between', marginTop: 8 },
   range: { alignItems: 'center', borderRadius: 14, flex: 1, paddingVertical: 7 },
   rangeSelected: { backgroundColor: AppColors.surfaceMuted },
   rangeText: { color: AppColors.textTertiary, fontSize: 12, fontWeight: '700' },
-  rangeTextSelected: { color: AppColors.text },
+  rangeTextSelected: { color: AppColors.coin },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
   chip: { alignItems: 'center', backgroundColor: AppColors.surface, borderColor: AppColors.border, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 6, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 6 },
   chipSelected: { borderColor: AppColors.accent },

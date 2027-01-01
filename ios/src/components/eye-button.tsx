@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { Pressable, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
+import { Image, Pressable, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
 
 import { AppColors } from '@/constants/theme';
 import { setAmountsHidden, setPeeking, useAmountsHidden, useEyeClosed } from '@/lib/privacy';
@@ -13,6 +13,8 @@ import { setAmountsHidden, setPeeking, useAmountsHidden, useEyeClosed } from '@/
 export function EyeButton({ round, style }: { round?: boolean; style?: StyleProp<ViewStyle> }) {
   const closed = useEyeClosed();
   const hidden = useAmountsHidden();
+  const color = round ? AppColors.text : AppColors.textTertiary;
+  const size = round ? 19 : 21;
   return (
     <Pressable
       accessibilityHint={closed ? 'Touch and hold to peek' : undefined}
@@ -32,11 +34,9 @@ export function EyeButton({ round, style }: { round?: boolean; style?: StyleProp
       onPressOut={() => setPeeking(false)}
       style={({ pressed }) => [styles.button, round && styles.round, pressed && styles.pressed, style]}
       testID="eye">
-      <Ionicons
-        color={round ? AppColors.text : AppColors.textTertiary}
-        name={hidden ? 'eye-off-outline' : 'eye-outline'}
-        size={round ? 19 : 21}
-      />
+      {hidden ? (
+        <Image accessible={false} source={require('../../assets/images/wink.png')} style={{ width: size, height: size, tintColor: color }} />
+      ) : <Ionicons color={color} name="eye-outline" size={size} />}
     </Pressable>
   );
 }

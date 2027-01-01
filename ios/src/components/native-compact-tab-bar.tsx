@@ -8,7 +8,7 @@ import type {
 } from 'react-native';
 
 /**
- * SDK 57 adapter for expo-native-compact-tabs 0.2.1.
+ * Adapter for expo-native-compact-tabs 0.2.1.
  *
  * The package's native Swift/Kotlin implementation is autolinked as usual.
  * This wrapper calls the same native view through Expo's public SDK export,

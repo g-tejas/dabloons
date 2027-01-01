@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
 
   price: { alignItems: 'center', gap: 4 },
   priceRow: { alignItems: 'baseline', flexDirection: 'row', gap: 4 },
-  priceValue: { color: AppColors.text, fontSize: 44, ...Numerals, fontWeight: '700', letterSpacing: -1.4 },
+  priceValue: { color: AppColors.paper, fontSize: 44, ...Numerals, fontWeight: '700', letterSpacing: -1.4 },
   priceUnit: { color: AppColors.textTertiary, fontSize: 18, fontWeight: '600' },
   priceSub: { color: AppColors.textTertiary, fontSize: 13, textAlign: 'center' },
 

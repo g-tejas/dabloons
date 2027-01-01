@@ -31,30 +31,30 @@ const NetWorthWidget = (props: NetWorthWidgetProps, environment: WidgetEnvironme
 
   const isFullColor =
     environment.widgetRenderingMode == null || environment.widgetRenderingMode === 'fullColor';
-  const primary = isFullColor ? '#F5F1EA' : '#FFFFFF';
-  const secondary = isFullColor ? '#B1AAA0' : '#D1D1D6';
-  const tertiary = isFullColor ? '#787168' : '#A1A1A6';
+  const primary = isFullColor ? '#FFF3DB' : '#FFFFFF';
+  const secondary = isFullColor ? '#BFB6C0' : '#D1D1D6';
+  const tertiary = isFullColor ? '#BFB6C0' : '#A1A1A6';
   const trendColor =
     props.trendDirection === 'up'
       ? isFullColor
-        ? '#8FB69B'
+        ? '#9CD9B6'
         : primary
       : props.trendDirection === 'down'
         ? isFullColor
-          ? '#FF827A'
+          ? '#FF9589'
           : primary
         : tertiary;
   return (
     <ZStack
       alignment="topLeading"
       modifiers={[
-        containerBackground('#1B1A18', 'widget'),
+        containerBackground('#19161B', 'widget'),
         clipShape('containerRelativeShape'),
         frame({ maxHeight: Infinity, maxWidth: Infinity }),
       ]}>
       <ZStack
         modifiers={[
-          frame({ height: 104, maxWidth: Infinity }),
+          frame({ height: 104 }),
           offset({ y: 32 }),
         ]}>
         <Chart
@@ -64,7 +64,7 @@ const NetWorthWidget = (props: NetWorthWidgetProps, environment: WidgetEnvironme
           showGrid={false}
           type="area"
           modifiers={[
-            frame({ height: 104, maxWidth: Infinity }),
+            frame({ height: 104 }),
             opacity(isFullColor ? 0.24 : 0.13),
           ]}
         />
@@ -76,7 +76,7 @@ const NetWorthWidget = (props: NetWorthWidgetProps, environment: WidgetEnvironme
           frame({ maxHeight: Infinity, maxWidth: Infinity }),
           foregroundStyle({
             type: 'linearGradient',
-            colors: ['#1B1A1800', '#1B1A1810', '#1B1A1890', '#1B1A18F0', '#1B1A18FF'],
+            colors: ['#19161B00', '#19161B10', '#19161B90', '#19161BF0', '#19161BFF'],
             startPoint: { x: 0.5, y: 0 },
             endPoint: { x: 0.5, y: 1 },
           }),
@@ -90,7 +90,7 @@ const NetWorthWidget = (props: NetWorthWidgetProps, environment: WidgetEnvironme
         showGrid={false}
         type="line"
         modifiers={[
-          frame({ height: 104, maxWidth: Infinity }),
+          frame({ height: 104 }),
           offset({ y: 32 }),
           opacity(isFullColor ? 0.42 : 0.24),
         ]}
@@ -105,7 +105,7 @@ const NetWorthWidget = (props: NetWorthWidgetProps, environment: WidgetEnvironme
         ]}>
         <HStack spacing={8} modifiers={[frame({ maxWidth: Infinity })]}>
           <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle(primary)]}>
-            dabloons
+            Penny
           </Text>
           <Spacer />
           <Text modifiers={[font({ size: 10, weight: 'medium' }), foregroundStyle(tertiary)]}>

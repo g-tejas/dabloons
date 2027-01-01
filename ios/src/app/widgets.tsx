@@ -76,5 +76,5 @@ const styles = StyleSheet.create({
   group: { gap: 8 },
   label: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '600' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
-  frame: { backgroundColor: '#1B1A18', borderCurve: 'continuous', borderRadius: 22, overflow: 'hidden' },
+  frame: { backgroundColor: '#19161B', borderCurve: 'continuous', borderRadius: 22, overflow: 'hidden' },
 });

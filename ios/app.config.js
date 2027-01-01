@@ -1,7 +1,7 @@
 const { withEntitlementsPlist } = require('expo/config-plugins');
 
 // Keep development independent of production's APNs topic and shared containers.
-const extensions = new Set(['expo-widgets', 'expo-share-intent', './plugins/with-share-extension-name']);
+const extensions = new Set(['expo-widgets', 'expo-share-intent']);
 const withoutPush = (config) => withEntitlementsPlist(config, (mod) => {
   delete mod.modResults['aps-environment'];
   return mod;

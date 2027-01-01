@@ -1,6 +1,6 @@
-# <img src="docs/icon.png" width="44" height="44" align="middle" alt=""> dabloons
+# <img src="docs/icon.png" width="44" height="44" align="middle" alt=""> Penny
 
-dabloons is an iPhone app that tracks your spending from bank alerts. Once you
+Penny is an iPhone app that tracks your spending from bank alerts. Once you
 set it up, AI reads each alert, records the payment and picks a category.
 You don’t have to enter purchases by hand or share your bank password.
 
@@ -9,9 +9,9 @@ You don’t have to enter purchases by hand or share your bank password.
 ## What can I track?
 
 - **Bank and card payments.** If your bank sends email alerts, you can use Fastmail or [Gmail](server/connectors/README.md#gmail-bank-alerts) to track them. This works with UOB, OCBC, DBS and other banks.
-- **DBS PayLah!** [Apple Shortcuts](#paylah-with-apple-shortcuts) can send payment alerts to dabloons even when the app is closed.
-- **Receipts and refunds.** With Fastmail, dabloons can match a receipt or refund to the original charge.
-- **Investments.** dabloons reads your daily Interactive Brokers Flex report to track trades, dividends, fees and transfers.
+- **DBS PayLah!** [Apple Shortcuts](#paylah-with-apple-shortcuts) can send payment alerts to Penny even when the app is closed.
+- **Receipts and refunds.** With Fastmail, Penny can match a receipt or refund to the original charge.
+- **Investments.** Penny reads your daily Interactive Brokers Flex report to track trades, dividends, fees and transfers.
 
 Payments count toward your budget as soon as they’re recorded. You can review
 them later. If something looks wrong, leave a note. The agent makes the change
@@ -36,7 +36,7 @@ In chat, you can set a budget, tell the agent how to group expenses or ask
   <img src="docs/screenshots/accounts.gif" width="30%" alt="Check net worth over time and compare returns on three funds.">
 </p>
 
-These demos use sample data and scripted AI replies.
+These demos use sample data and scripted AI replies. They show the previous design, when Penny was called dabloons.
 
 <details>
 <summary>Screenshots</summary>
@@ -50,16 +50,16 @@ These demos use sample data and scripted AI replies.
 </p>
 </details>
 
-## Ask dabloons with Siri
+## Ask Penny with Siri
 
-After pairing and configuring the AI agent, say **“Siri, ask dabloons”**. When prompted, ask a question like “How much did I spend on food this month?” You can also use the **Ask dabloons** action in Shortcuts with typed or dictated text. It requires local device authentication. Siri may speak the answer aloud.
+After pairing and configuring the AI agent, say **“Siri, ask Penny”**. When prompted, ask a question like “How much did I spend on food this month?” You can also use the **Ask Penny** action in Shortcuts with typed or dictated text. It requires local device authentication. Siri may speak the answer aloud.
 
 Each invocation starts a separate, read-only **Siri · …** chat without switching your current chat. It uses your configured AI provider and can query the ledger, but cannot make changes. For edits, use a regular AI chat. If the answer takes more than seven seconds, look in the AI tab’s chat history. With push enabled, a delayed unread reply gets a notification without financial details. This requires the server with `POST /v1/chat/ask` and a new native build.
 
 ## PayLah! with Apple Shortcuts
 
 Say a friend sends you S$12 for lunch. Your iPhone can forward the PayLah!
-alert to dabloons automatically. Tell the agent which account you use for PayLah!
+alert to Penny automatically. Tell the agent which account you use for PayLah!
 and how to handle repayments. For example, “When friends pay me back for lunch,
 subtract it from what I spent on food.”
 
@@ -67,7 +67,7 @@ On iOS 27, open Shortcuts and set this up once:
 
 1. Create a **Notification** automation for **DBS PayLah!**
 2. Tap **Add Filter** to send only payment alerts. Exclude login codes and security messages.
-3. Add **Send to dabloons**. Set **Input** to **Notification → Body** and **Source** to `PayLah`.
+3. Add **Send to Penny**. Set **Input** to **Notification → Body** and **Source** to `PayLah`.
 
 <p align="center">
   <img src="docs/screenshots/paylah.png" width="360" alt="The PayLah! notification and Send to dabloons action in Shortcuts">
@@ -75,7 +75,7 @@ On iOS 27, open Shortcuts and set this up once:
 
 ## Setup
 
-You’ll need an iPhone and a server you run yourself. The server stores your
+You’ll need an iPhone and a dabloons server you run yourself. The server stores your
 ledger in plain text files that [hledger](https://hledger.org) can read.
 
 The agent can edit your files and run commands as the server user. If you

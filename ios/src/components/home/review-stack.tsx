@@ -51,8 +51,8 @@ const styles = StyleSheet.create({
   stack: { paddingBottom: 12 },
   card: { ...card, alignItems: 'center', flexDirection: 'row', gap: 14, paddingHorizontal: 16, paddingVertical: 14 },
   ghost: { ...card, bottom: 0, height: 40, position: 'absolute' },
-  ghostMiddle: { backgroundColor: '#171614', bottom: 6, left: 10, right: 10 },
-  ghostBack: { backgroundColor: '#131210', left: 22, right: 22 },
+  ghostMiddle: { backgroundColor: '#211D23', bottom: 6, left: 10, right: 10 },
+  ghostBack: { backgroundColor: '#1D191F', left: 22, right: 22 },
   count: {
     alignItems: 'center',
     backgroundColor: AppColors.warningSoft,

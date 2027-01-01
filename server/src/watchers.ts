@@ -277,7 +277,7 @@ export class Watchers {
       if (posted.status === "duplicate") return record("skipped", "Already shared this check-in", posted.id);
       record("sent", finding.reason, posted.id);
       if (notify && !signal.aborted && !isQuiet(policy, localTime(new Date(), policy))) {
-        await this.#notifier.send({ title: "dabloons", body: notification(rule), url: `dabloons://chat/${posted.id}`, threadId: "watchers" })
+        await this.#notifier.send({ title: "Penny", body: notification(rule), url: `dabloons://chat/${posted.id}`, threadId: "watchers" })
           .catch((error) => log.warn(`Watcher push failed: ${error}`));
       }
     } catch (error) {

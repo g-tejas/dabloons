@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AccountName } from '@/components/account-name';
-import { Numerals } from '@/constants/theme';
+import { AppColors, Numerals } from '@/constants/theme';
 import { formatMoney, formatQuantity } from '@/lib/format';
 import type { Transaction } from '@/lib/types';
 import { homeCurrency } from '@/lib/settings';
@@ -17,14 +17,16 @@ export function TransactionDetail({
   transaction,
   ink,
   background,
+  receipt = false,
 }: {
   transaction: Transaction;
   ink: string;
   background: string;
+  receipt?: boolean;
 }) {
   const color = background;
   const soft = withAlpha(ink, 0.7);
-  const faint = withAlpha(ink, 0.5);
+  const faint = receipt ? AppColors.paperMuted : withAlpha(ink, 0.5);
   const panel = { backgroundColor: withAlpha(ink, 0.07), borderColor: withAlpha(ink, 0.12) };
   const amount = transaction.amount;
   const tags = Object.entries(transaction.tags);
@@ -62,7 +64,14 @@ export function TransactionDetail({
       </View>
     ) : null}
 
-    <Text style={[styles.entrySectionLabel, { color: faint }]}>POSTINGS</Text>
+    {receipt ? (
+      <View style={styles.perforation} pointerEvents="none" accessible={false}>
+        <View style={styles.notch} />
+        <View style={styles.ruleClip}><View style={styles.rule} /></View>
+        <View style={styles.notch} />
+      </View>
+    ) : null}
+    <Text style={[styles.entrySectionLabel, receipt && styles.receiptLabel, { color: faint }]}>POSTINGS</Text>
     <View style={[styles.entryPanel, panel]}>
       {transaction.postings.map((posting, index) => {
         const written = posting.amountText || formatQuantity(posting.quantity, posting.commodity, true);
@@ -169,6 +178,13 @@ function withAlpha(hex: string, alpha: number) {
 }
 
 const styles = StyleSheet.create({
+  // Centre the cutouts on the edges of the padded swipe card. Clip a full
+  // dashed border to one edge (iOS doesn't dash single-sided borders).
+  perforation: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: -35, marginTop: 6 },
+  notch: { width: 26, height: 26, borderRadius: 13, backgroundColor: AppColors.background },
+  ruleClip: { flex: 1, height: 1, overflow: 'hidden' },
+  rule: { height: 6, borderStyle: 'dashed', borderWidth: 1, borderColor: '#BCA98E' },
+  receiptLabel: { marginTop: 2 },
   entryAmount: {
     fontSize: 52,
     ...Numerals,

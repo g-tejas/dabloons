@@ -16,7 +16,7 @@ export function changeJournal<T>(ledger: Ledger, path: string, change: (candidat
     if (!file || file.startsWith("../")) throw new LedgerError("Journal edits must stay inside the ledger directory");
     const hooks = hookFiles(ledger.hooksDir);
     const before = await hookLedger(ledger.bin, ledger.journal);
-    const dir = mkdtempSync(join(tmpdir(), "dabloons-"));
+    const dir = mkdtempSync(join(tmpdir(), "penny-"));
     const candidate = join(dir, file);
     const staged = join(dir, basename(ledger.journal));
     try {

@@ -7,7 +7,7 @@ import { OpenRouterSpend } from '@/components/openrouter-spend';
 import { AppColors as C } from '@/constants/theme';
 import type { ConnectorStatus } from '@/lib/protocol';
 import { serverUrl } from '@/lib/server';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 // Official marks from chatgpt.com, claude.com/icon.png and openrouter.ai/brand.
 const logos: Record<string, number> = {
@@ -19,7 +19,7 @@ const logos: Record<string, number> = {
 type Providers = NonNullable<ConnectorStatus['providers']>;
 
 export function AgentSettings({ providers }: { providers: Providers }) {
-  const { configureConnector } = useDabloons();
+  const { configureConnector } = usePenny();
   const [pending, setPending] = useState<string | null>(null);
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ provider: string; value: string } | null>(null);

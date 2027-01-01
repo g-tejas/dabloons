@@ -1,7 +1,7 @@
 /**
- * The dabloons command (`./dabloons` at the repo root runs it).
+ * The Penny command (`./penny` at the repo root; `./dabloons` still works).
  *
- *   dabloons serve --ledger PATH [--home DIR] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME]
+ *   penny serve --ledger PATH [--home DIR] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME]
  *       Run the server on an hledger journal (a file, or a directory with
  *       .hledger.journal). While no phone is paired it prints a QR code and
  *       a one-time code to pair one. --url is the address phones reach it at.
@@ -19,12 +19,12 @@
  *
  * Each can be put elsewhere on its own. A missing agent.md or connectors/
  * starts as a copy of the examples in this repo (agent.example.md,
- * server/connectors/); after that they are yours, and updating dabloons never
+ * server/connectors/); after that they are yours, and updating Penny never
  * touches them.
- *   dabloons pair [--url URL]      another pairing code (valid 10 minutes)
- *   dabloons devices               paired devices
- *   dabloons revoke <id or name>   unpair a device
- *   dabloons init DIR              start an empty ledger in DIR
+ *   penny pair [--url URL]      another pairing code (valid 10 minutes)
+ *   penny devices               paired devices
+ *   penny revoke <id or name>   unpair a device
+ *   penny init DIR              start an empty ledger in DIR
  *
  * CLI flags override environment variables. --url advertises the address
  * to phones; --host and --port control the listener.
@@ -71,16 +71,16 @@ const credentialsDir = expand(env.DABLOONS_CREDENTIALS_DIR ?? join(home, "creden
 const url = (values.url ?? env.DABLOONS_PUBLIC_URL)?.replace(/\/+$/, "") || undefined;
 const devices = () => new DeviceRegistry(join(dataDir, "devices.json"));
 
-const USAGE = `dabloons serve --ledger PATH [--home DIR] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME]
-dabloons login                 sign in with ChatGPT for this server
-dabloons check --ledger PATH [--hooks DIR]   validate without publishing
-dabloons pair [--url URL]      pair another phone (QR code + one-time code)
-dabloons devices               paired phones
-dabloons revoke <id|name>      unpair a phone
-dabloons init DIR              start an empty ledger in DIR
-dabloons watchers init          write a disabled starter watchers.json (never overwrite)
-dabloons watchers status        validate the file and show the last checks
-dabloons watchers preview ID --ledger PATH   replay 60 days without AI calls or pushes
+const USAGE = `penny serve --ledger PATH [--home DIR] [--url URL] [--port 8000] [--host 0.0.0.0] [--name NAME]
+penny login                 sign in with ChatGPT for this server
+penny check --ledger PATH [--hooks DIR]   validate without publishing
+penny pair [--url URL]      pair another phone (QR code + one-time code)
+penny devices               paired phones
+penny revoke <id|name>      unpair a phone
+penny init DIR              start an empty ledger in DIR
+penny watchers init         write a disabled starter watchers.json (never overwrite)
+penny watchers status       validate the file and show the last checks
+penny watchers preview ID --ledger PATH   replay 60 days without AI calls or pushes
 
 Your files (settings.json, agent.md, watchers.json, connectors/, hooks/, data/, credentials/) live in
 --home, default ~/.dabloons (DABLOONS_HOME); --cfg, --agent-md, --watchers, --connectors, --hooks
@@ -104,14 +104,14 @@ switch (command) {
     const { loginChatGPT } = await import("./chatgpt.ts");
     try { await loginChatGPT(credentialsDir); }
     catch {
-      console.error("ChatGPT sign-in did not complete. Run dabloons login again to retry.");
+      console.error("ChatGPT sign-in did not complete. Run penny login again to retry.");
       process.exitCode = 1;
     }
     break;
   }
   case "check": {
     const path = values.ledger ?? env.DABLOONS_JOURNAL;
-    if (!path) throw new Error("dabloons check needs --ledger PATH");
+    if (!path) throw new Error("penny check needs --ledger PATH");
     const { Ledger } = await import("./ledger/ledger.ts");
     const { useSettings } = await import("./settings.ts");
     useSettings(expand(values.cfg ?? env.DABLOONS_CFG ?? join(home, "settings.json")));
@@ -125,12 +125,12 @@ switch (command) {
   case "serve": {
     const ledger = values.ledger ?? env.DABLOONS_JOURNAL;
     if (!ledger) {
-      console.error("dabloons serve needs --ledger: an hledger journal, or a directory with .hledger.journal (`dabloons init DIR` makes one).");
+      console.error("penny serve needs --ledger: an hledger journal, or a directory with .hledger.journal (`penny init DIR` makes one).");
       process.exit(2);
     }
     const journal = journalPath(ledger);
     if (!existsSync(journal)) {
-      console.error(`No journal at ${journal}. \`dabloons init ${ledger}\` starts an empty ledger there.`);
+      console.error(`No journal at ${journal}. \`penny init ${ledger}\` starts an empty ledger there.`);
       process.exit(2);
     }
     const { serve } = await import("./main.ts");
@@ -164,7 +164,7 @@ switch (command) {
         console.log(`Created ${watcherPath}. Review the rules and timezone, then set policy.enabled to true to start.`);
         break;
       }
-      if (!existsSync(watcherPath)) throw new Error(`No ${watcherPath}. Run dabloons watchers init to create it.`);
+      if (!existsSync(watcherPath)) throw new Error(`No ${watcherPath}. Run penny watchers init to create it.`);
       const config = parseWatchers(readFileSync(watcherPath, "utf8"));
       if (action === "status") {
         const rules = existsSync(join(dataDir, "watchers.sqlite")) ? watcherStatus(dataDir, config)
@@ -173,7 +173,7 @@ switch (command) {
       } else if (action === "preview") {
         const rule = config.rules.find((r) => r.id === id);
         const ledger = values.ledger ?? env.DABLOONS_JOURNAL;
-        if (!rule || !ledger) throw new Error("Use dabloons watchers preview ID --ledger PATH with an ID from watchers status");
+        if (!rule || !ledger) throw new Error("Use penny watchers preview ID --ledger PATH with an ID from watchers status");
         const { Ledger } = await import("./ledger/ledger.ts");
         const { useSettings } = await import("./settings.ts");
         useSettings(expand(values.cfg ?? env.DABLOONS_CFG ?? join(home, "settings.json")));
@@ -181,7 +181,7 @@ switch (command) {
         const snapshot = await source.current();
         if (!snapshot) throw new Error(source.error ?? "Cannot load ledger");
         console.log(JSON.stringify({ id, ...await previewWatcher(snapshot, rule, config.policy) }, null, 2));
-      } else throw new Error("Use dabloons watchers init, status or preview");
+      } else throw new Error("Use penny watchers init, status or preview");
     } catch (error) {
       console.error(`Watchers: ${(error as Error).message}`);
       process.exitCode = 1;
@@ -194,7 +194,7 @@ switch (command) {
     break;
   case "devices": {
     const list = devices().list();
-    if (!list.length) console.log("No paired devices. Pair one with `dabloons pair`.");
+    if (!list.length) console.log("No paired devices. Pair one with `penny pair`.");
     for (const d of list) {
       console.log(`${d.id}  ${d.name.padEnd(24)}  paired ${d.paired_at.slice(0, 10)}  seen ${ago(d.last_seen)}${d.push ? `  push (${d.push.environment})` : ""}`);
     }
@@ -203,12 +203,12 @@ switch (command) {
   case "revoke": {
     const target = rest.join(" ");
     if (!target) {
-      console.error("Usage: dabloons revoke <id or name>");
+      console.error("Usage: penny revoke <id or name>");
       process.exit(2);
     }
     const removed = devices().revoke(target);
     if (!removed.length) {
-      console.error(`No paired device ${target}. \`dabloons devices\` lists them.`);
+      console.error(`No paired device ${target}. \`penny devices\` lists them.`);
       process.exit(1);
     }
     for (const d of removed) console.log(`Unpaired ${d.name} (${d.id}).`);
@@ -217,7 +217,7 @@ switch (command) {
   case "init": {
     const dir = rest[0];
     if (!dir) {
-      console.error("Usage: dabloons init DIR");
+      console.error("Usage: penny init DIR");
       process.exit(2);
     }
     const journal = journalPath(dir).endsWith(".hledger.journal") ? journalPath(dir) : join(resolve(dir), ".hledger.journal");
@@ -228,9 +228,9 @@ switch (command) {
     mkdirSync(resolve(dir), { recursive: true });
     writeFileSync(
       journal,
-      `; The ledger: hledger journal entries, written by the dabloons agent and confirmed in the app.\n; See https://hledger.org/journal.html\n`,
+      `; The ledger: hledger journal entries, written by the Penny agent and confirmed in the app.\n; See https://hledger.org/journal.html\n`,
     );
-    console.log(`Started an empty ledger: ${journal}\nNow: ./dabloons serve --ledger ${dir}${url ? ` --url ${url}` : " --url <the URL phones will use>"}`);
+    console.log(`Started an empty ledger: ${journal}\nNow: ./penny serve --ledger ${dir}${url ? ` --url ${url}` : " --url <the URL phones will use>"}`);
     break;
   }
   default:

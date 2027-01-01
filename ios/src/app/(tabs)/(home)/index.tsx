@@ -17,7 +17,7 @@ import { AppColors } from '@/constants/theme';
 import { today } from '@/lib/format';
 import type { ServerAlert } from '@/lib/protocol';
 import { monthPeriod } from '@/lib/spend-tree';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 import { simulatorArgument } from '../../../../modules/widget-preview';
 
@@ -32,7 +32,7 @@ const PAD = 20;
  */
 export default function HomeScreen() {
   const { scrollRef, onScroll } = tabBarController.useCollapsingScroll('home');
-  const { home, staged, reconciled, refreshing, online, error, alerts, subscriptions, refresh } = useDabloons();
+  const { home, staged, reconciled, refreshing, online, error, alerts, subscriptions, refresh } = usePenny();
   const [scrubbing, setScrubbing] = useState(false);
   const [exploring, setExploring] = useState(false);
   const { width } = useWindowDimensions();

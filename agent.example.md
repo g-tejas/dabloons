@@ -1,6 +1,6 @@
 # How to keep the ledger
 
-The dabloons ledger agent's instructions: plain-text double-entry bookkeeping
+The Penny ledger agent's instructions: plain-text double-entry bookkeeping
 with hledger. This file is also the agent's memory between runs, kept in two
 sections at the end:
 

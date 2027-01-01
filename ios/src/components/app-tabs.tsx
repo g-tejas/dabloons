@@ -10,7 +10,7 @@ import {
 } from '@/components/native-compact-tab-bar';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 const TAB_ROUTES = [
   '/(tabs)/(home)',
@@ -62,7 +62,7 @@ export default function AppTabs() {
   const scheme = useColorScheme();
   const colors = Colors[scheme];
   const compact = tabBarController.useCompact();
-  const { staged, unreadChats } = useDabloons();
+  const { staged, unreadChats } = usePenny();
   const waiting = staged.length;
   const unread = Object.keys(unreadChats).length;
   const items = useMemo(() => TAB_ITEMS.map((item) => {

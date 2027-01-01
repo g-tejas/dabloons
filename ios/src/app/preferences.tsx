@@ -17,9 +17,9 @@ import {
 
 import { AccountName, HoldForLedgerNames } from '@/components/account-name';
 import { AppColors } from '@/constants/theme';
-import { ApiError, dabloonsApi, type SettingsDoc } from '@/lib/api';
+import { ApiError, pennyApi, type SettingsDoc } from '@/lib/api';
 import { GROUP_KEYS, GROUP_LABELS, type GroupKey, type Settings } from '@/lib/settings';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /**
  * Preferences: the user's settings on the server (--cfg, lib/settings.ts).
@@ -42,7 +42,7 @@ type Picker = {
 };
 
 export default function PreferencesScreen() {
-  const { accounts } = useDabloons();
+  const { accounts } = usePenny();
   const [doc, setDoc] = useState<SettingsDoc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -51,7 +51,7 @@ export default function PreferencesScreen() {
 
   useEffect(() => {
     let live = true;
-    dabloonsApi
+    pennyApi
       .settings()
       .then((next) => {
         if (!live) return;
@@ -76,7 +76,7 @@ export default function PreferencesScreen() {
     try {
       // A server from before names took the emojis sends `emoji`; it is not a setting any more.
       const { emoji: _old, ...settings } = next as Settings & { emoji?: unknown };
-      setDoc(await dabloonsApi.saveSettings(settings, doc.version));
+      setDoc(await pennyApi.saveSettings(settings, doc.version));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
       setDoc(before);

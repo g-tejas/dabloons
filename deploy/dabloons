@@ -1,5 +1,1 @@
-#!/bin/sh
-# The dabloons command for the quadlet: runs it inside the container, as the
-# unprivileged user (pair, devices, revoke).
-#   install -m 755 deploy/dabloons ~/.local/bin/dabloons
-exec podman exec -it --user "$(id -u):$(id -g)" dabloons node src/cli.ts "$@"
+penny

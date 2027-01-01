@@ -26,7 +26,7 @@ import {
   type SpendNode,
   useSpendRows,
 } from '@/lib/spend-tree';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /**
  * Explore: spending in a month, or a span of them, as tiles you zoom into
@@ -39,7 +39,7 @@ export default function ExploreScreen() {
   const params = useLocalSearchParams<{ month?: string; to?: string; per?: string; focus?: string; hover?: string; compare?: string }>();
   const insets = useSafeAreaInsets();
   const { width: screen, height: tall } = useWindowDimensions();
-  const { db, home } = useDabloons();
+  const { db, home } = usePenny();
   const rows = useSpendRows(db);
   const now = today();
 

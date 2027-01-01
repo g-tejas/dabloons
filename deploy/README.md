@@ -1,6 +1,10 @@
-# Running dabloons as a Podman service
+# Running Penny as a Podman service
 
-`./dabloons serve` is enough to run the server. For a long-running host, the
+The service, container, environment variables and data paths retain their
+original `dabloons` identifiers. Existing installations do not need to move data
+or recreate keys. Install the `penny` command below to use the new CLI name.
+
+`./penny serve` is enough to run the server. For a long-running host, the
 quadlet here runs it as a rootless Podman container that restarts on failure
 and keeps the credentials from the agent.
 
@@ -49,8 +53,8 @@ tailscale serve --bg --https=8444 http://127.0.0.1:8020
 
 # 6. Pair the phone: the QR code is in the log on first start, or make another
 journalctl --user -u dabloons -o cat | tail -40
-install -m 755 ~/git/dabloons/deploy/dabloons ~/.local/bin/dabloons
-dabloons pair
+install -m 755 ~/git/dabloons/deploy/penny ~/.local/bin/penny
+penny pair
 ```
 
 Then set the AI agent's key and the connectors' credentials in the app
@@ -73,7 +77,7 @@ Rebuild the image only when `server/Dockerfile` changes.
 ```bash
 systemctl --user status dabloons
 journalctl --user -u dabloons -f
-dabloons devices; dabloons revoke <id|name>
+penny devices; penny revoke <id|name>
 curl -s https://<host>.<tailnet>.ts.net:8444/v1/health
 ```
 
@@ -83,7 +87,7 @@ curl -s https://<host>.<tailnet>.ts.net:8444/v1/health
 `agent.sqlite` along with chat history and per-device selections, uploads in
 `attachments/`, paired devices in `devices.json`,
 each connector's cursor and queue in `connectors/<name>/state.json`) and
-`credentials/`. Updating dabloons never touches it. To keep `agent.md` or
+`credentials/`. Updating Penny never touches it. To keep `agent.md` or
 `connectors/` somewhere else (your ledger's repo, to version them), mount that
 path and set `DABLOONS_AGENT_MD` / `DABLOONS_CONNECTORS_DIR`. `journalctl --user -u dabloons | grep '<connector>:'` shows each
 fetch and agent run with its reply.

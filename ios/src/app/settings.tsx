@@ -10,7 +10,7 @@ import { AppColors } from '@/constants/theme';
 import { statusText } from '@/lib/connectors';
 import { checkServer, type ServerCheck, unpairServer, useServer } from '@/lib/server';
 import { useSettings } from '@/lib/settings';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /**
  * Settings: the server this app is paired with and its connectors (the AI
@@ -19,7 +19,7 @@ import { useDabloons } from '@/state/dabloons';
  */
 export default function SettingsScreen() {
   const server = useServer();
-  const { lastUpdated, connectors, refreshConnector, online } = useDabloons();
+  const { lastUpdated, connectors, refreshConnector, online } = usePenny();
   const [check, setCheck] = useState<ServerCheck | null>(null);
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export default function SettingsScreen() {
 
   function unpair() {
     if (!server) return;
-    Alert.alert('Unpair this server?', `${server.url}\n\nThe app forgets it and asks to pair again. The server keeps this phone listed until you run \`dabloons revoke\` there.`, [
+    Alert.alert('Unpair this server?', `${server.url}\n\nThe app forgets it and asks to pair again. The server keeps this phone listed until you run \`penny revoke\` there.`, [
       { style: 'cancel', text: 'Cancel' },
       {
         onPress: () => {

@@ -5,7 +5,7 @@ A connector is one `.ts` file in the connectors directory
 outside data (email, a brokerage, a bank's API, ...) whose new items the ledger
 agent turns into pending (`!`) transactions. The file name is the connector's
 name (`fastmail.ts` → `fastmail`). Files starting with `_` or `.` are ignored.
-The files next to this guide are the ones that come with dabloons; the first
+The files next to this guide are the ones that come with Penny; the first
 start copies them into the connectors directory, and from then on those copies
 are the user's like any other.
 

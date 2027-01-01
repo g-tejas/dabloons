@@ -7,7 +7,7 @@ import { AppColors } from '@/constants/theme';
 import { serverUrl } from '@/lib/server';
 
 /**
- * `dabloons://pair?url=…&code=…` (the QR code from `dabloons pair`, scanned with
+ * `dabloons://pair?url=…&code=…` (the QR code from `penny pair`, scanned with
  * the Camera app) while the app already has a server: pairing replaces it
  * (the app has one server).
  */

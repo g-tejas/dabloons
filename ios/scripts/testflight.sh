@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 build=$(date -u +%Y%m%d%H%M)
 out=ios/build/testflight
+archive_path="$out/Penny.xcarchive"
 
 npx expo prebuild -p ios
 # The app and its widget extension must share the build number: the app's
@@ -20,12 +21,12 @@ done
 rm -rf "$out"
 archive() {
   xcodebuild -workspace ios/Penny.xcworkspace -scheme Penny -configuration Release \
-    -destination generic/platform=iOS -archivePath "$out/dabloons.xcarchive" \
+    -destination generic/platform=iOS -archivePath "$archive_path" \
     -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$build" archive -quiet
 }
 # The first archive after a fresh prebuild sometimes fails with no error (Expo's
 # prebuilt-framework switch scripts); the second goes through.
 archive || { echo "Archive failed; trying once more"; archive; }
-xcodebuild -exportArchive -archivePath "$out/dabloons.xcarchive" \
+xcodebuild -exportArchive -archivePath "$archive_path" \
   -exportOptionsPlist scripts/ExportOptions.plist -exportPath "$out/export" -allowProvisioningUpdates
 echo "Uploaded build $build"

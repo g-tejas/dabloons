@@ -1,11 +1,11 @@
 /**
  * Paired devices: the phones allowed to talk to this server.
  *
- * Pairing: `dabloons pair` (the CLI, src/cli.ts) makes a one-time code, valid
+ * Pairing: `penny pair` (the CLI, src/cli.ts) makes a one-time code, valid
  * for 10 minutes, and shows it with the server's URL as a QR code. The app
  * sends the code to POST /v1/pair and gets a device token back, which it sends
  * as `Authorization: Bearer <token>` from then on. Only hashes of codes and
- * tokens are stored. `dabloons revoke <device>` removes a device.
+ * tokens are stored. `penny revoke <device>` removes a device.
  *
  * A device's APNs token (sent in the protocol's hello) is kept here too, so
  * push goes to every paired device and stops with a revoke.
@@ -109,7 +109,7 @@ export class DeviceRegistry {
         this.#failed = 0;
         this.#write({ ...file, codes: [] });
       }
-      throw new PairingError("That pairing code is wrong or has expired. Run `dabloons pair` for a new one.");
+      throw new PairingError("That pairing code is wrong or has expired. Run `penny pair` for a new one.");
     }
     const token = randomBytes(32).toString("base64url");
     const device: Device = {

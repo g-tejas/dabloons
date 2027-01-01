@@ -60,7 +60,7 @@ import {
 import { previewFile, type PreviewAttachment } from '@/lib/file-preview';
 import { useSpendRows } from '@/lib/spend-tree';
 import type { ChatAttachment, ChatMessage, LiveFrame } from '@/lib/types';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /** How far past the end to pull before offering to delete this chat. */
 const CLEAR_PULL = 84;
@@ -472,7 +472,7 @@ function Suggestions({ disabled, onPick }: { disabled: boolean; onPick: (questio
  * worth. Plain ones until the ledger has loaded.
  */
 function useSuggestions(): string[] {
-  const { home, db } = useDabloons();
+  const { home, db } = usePenny();
   const rows = useSpendRows(db);
   return useMemo(() => {
     let change = 'Where did my money go in the last 30 days?';

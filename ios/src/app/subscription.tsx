@@ -22,7 +22,7 @@ import {
   monthLabel,
   seriesColor,
 } from '@/lib/subscriptions';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /** Bars in the charge history. */
 const HISTORY = 12;
@@ -34,7 +34,7 @@ const HISTORY = 12;
  */
 export default function SubscriptionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { subscriptions, db } = useDabloons();
+  const { subscriptions, db } = usePenny();
   const index = subscriptions.findIndex((s) => s.id === id);
   const subscription = index >= 0 ? subscriptions[index]! : null;
   const [charges, setCharges] = useState<SubscriptionCharge[] | null>(null);

@@ -1,6 +1,6 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type ConnectorStatus, DabloonsConnection, type ServerAlert } from '@/lib/protocol';
+import { type ConnectorStatus, PennyConnection, type ServerAlert } from '@/lib/protocol';
 import { dismissSettledNotifications } from '@/lib/notifications';
 import { forgetToken, serverToken, serverUrl } from '@/lib/server';
 
@@ -60,7 +60,7 @@ type LedgerData = {
   subscriptions: Subscription[];
 };
 
-type DabloonsState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
+type PennyState = Omit<LedgerData, 'db' | 'meta' | 'home'> & {
   /** Home's numbers; null until the ledger has loaded. */
   home: HomeStats | null;
   /** The open ledger database, for screens that need their own queries. */
@@ -104,7 +104,7 @@ const EMPTY_TOTALS: BalanceTotals = {
   liabilityAccounts: 0,
 };
 
-const DabloonsContext = createContext<DabloonsState | null>(null);
+const PennyContext = createContext<PennyState | null>(null);
 
 /** Every query the screens and widgets need, run once per ledger version. */
 async function readLedger(ledger: Ledger) {
@@ -153,7 +153,7 @@ function retire(db: SQLiteDatabase) {
   setTimeout(() => void db.closeAsync().catch(() => undefined), 30_000);
 }
 
-export function DabloonsProvider({ children }: PropsWithChildren) {
+export function PennyProvider({ children }: PropsWithChildren) {
   const [data, setData] = useState<LedgerData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -165,7 +165,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [alerts, setAlerts] = useState<ServerAlert[]>([]);
   const [unreadChats, setUnreadChats] = useState<Record<string, string>>({});
-  const connectionRef = useRef<DabloonsConnection | null>(null);
+  const connectionRef = useRef<PennyConnection | null>(null);
   // The ledger version on screen; read by the background watch loop, never during render.
   const versionRef = useRef<string | undefined>(undefined);
   // The open database, closed (after its queries) when the provider goes away on a server switch.
@@ -223,7 +223,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
       };
     }
     let connected = false;
-    const connection = new DabloonsConnection(url, token, {
+    const connection = new PennyConnection(url, token, {
       onSnapshot: (snapshot) => {
         if (snapshot.version !== versionRef.current) void sync().catch(() => undefined);
       },
@@ -291,7 +291,7 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     return done;
   }, []);
 
-  const value = useMemo<DabloonsState>(
+  const value = useMemo<PennyState>(
     () => ({
       db: data?.db || null,
       meta: data?.meta || null,
@@ -322,11 +322,11 @@ export function DabloonsProvider({ children }: PropsWithChildren) {
     [alerts, unreadChats, approveTransaction, configureConnector, connectors, switchConnector, refreshConnector, data, error, lastUpdated, loading, online, pending, refresh, refreshing],
   );
 
-  return <DabloonsContext.Provider value={value}>{children}</DabloonsContext.Provider>;
+  return <PennyContext.Provider value={value}>{children}</PennyContext.Provider>;
 }
 
-export function useDabloons() {
-  const value = useContext(DabloonsContext);
-  if (!value) throw new Error('useDabloons must be used inside DabloonsProvider');
+export function usePenny() {
+  const value = useContext(PennyContext);
+  if (!value) throw new Error('usePenny must be used inside PennyProvider');
   return value;
 }

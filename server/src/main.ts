@@ -1,5 +1,5 @@
 /**
- * dabloons server.
+ * Penny server.
  *
  * 1. Serves the ledger: finance.sqlite built in memory from the hledger journals
  *    in the money checkout (the only source of truth) whenever they change.
@@ -185,13 +185,13 @@ export async function serve(options: ServeOptions): Promise<void> {
     if (OPEN.has(request.url.split("?")[0]!)) return;
     const header = request.headers.authorization;
     const device = devices.authenticate(header?.startsWith("Bearer ") ? header.slice(7).trim() : undefined);
-    if (!device) throw new HttpError(401, "This device is not paired with this server. Pair it again with `dabloons pair`.");
+    if (!device) throw new HttpError(401, "This device is not paired with this server. Pair it again with `penny pair`.");
     request.device = device;
   });
 
   app.get("/v1/health", async () => ({ status: "ok", server: "dabloons", name: hub.name, protocol: PROTOCOL, push: notifier.configured }));
 
-  // A one-time code from `dabloons pair` → this device's token (shown once).
+  // A one-time code from `penny pair` → this device's token (shown once).
   app.post<{ Body: { code?: string; name?: string } }>("/v1/pair", async (request) => {
     const { device, token } = devices.pair(text(request.body?.code, "code", 40), typeof request.body?.name === "string" ? request.body.name : "Device");
     log.info(`paired ${device.name} (${device.id})`);
@@ -435,9 +435,9 @@ export async function serve(options: ServeOptions): Promise<void> {
 
   await app.listen({ host: options.host, port });
   watchers.start();
-  log.info(`dabloons listening on ${options.host}:${port}${options.url ? ` (${options.url})` : ""}`);
+  log.info(`Penny listening on ${options.host}:${port}${options.url ? ` (${options.url})` : ""}`);
   if (agent.configured) log.info(`AI agent: ${agent.providers.find((provider) => provider.selected)?.label}`);
-  else log.warn("AI agent not configured: run dabloons login or add a provider key in the app");
+  else log.warn("AI agent not configured: run penny login or add a provider key in the app");
   // The first device pairs from the server's own output.
   if (!devices.list().length) await printPairing(devices, options.url ?? `http://${options.host === "0.0.0.0" ? "<this-host>" : options.host}:${port}`);
 }

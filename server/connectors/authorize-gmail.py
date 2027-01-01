@@ -37,7 +37,7 @@ def authorize(client):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
-            self.wfile.write(b"Return to the terminal to finish Dabloons setup.")
+            self.wfile.write(b"Return to the terminal to finish Penny setup.")
 
     with HTTPServer(("127.0.0.1", 0), Callback) as server:
         redirect = f"http://127.0.0.1:{server.server_port}/oauth"
@@ -70,7 +70,7 @@ def authorize(client):
     with urlopen(profile, timeout=15) as response:
         mailbox = json.load(response)["emailAddress"]
     print(f"Authorized mailbox: {mailbox}")
-    print("Enter these values directly in Dabloons. Keep them out of chat and logs.")
+    print("Enter these values directly in Penny. Keep them out of chat and logs.")
     print("Google OAuth client ID:", client["client_id"])
     print("Google OAuth client secret:", client["client_secret"])
     print("Gmail refresh token:", tokens["refresh_token"])

@@ -34,7 +34,7 @@ export class ChatGPTStore extends InMemoryCredentialStore {
       return store;
     } catch {
       store.close();
-      throw new Error("Cannot load ChatGPT credentials. Run dabloons login again.");
+      throw new Error("Cannot load ChatGPT credentials. Run penny login again.");
     }
   }
 
@@ -62,7 +62,7 @@ export class ChatGPTStore extends InMemoryCredentialStore {
 }
 
 export async function loginChatGPT(dir: string) {
-  if (!process.stdin.isTTY) throw new Error("Run dabloons login in an interactive terminal");
+  if (!process.stdin.isTTY) throw new Error("Run penny login in an interactive terminal");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const device = join(dir, "chatgpt-device-id");
   try { writeFileSync(device, randomUUID(), { mode: 0o600, flag: "wx" }); }
@@ -78,7 +78,7 @@ export async function loginChatGPT(dir: string) {
     const token = await models.login("openai", "oauth", {
       signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(20 * 60_000)]),
       notify(event) {
-        if (event.type === "auth_url") console.log(`\nSign in with ChatGPT for dabloons (20 minutes):\n\n${event.url}\n`);
+        if (event.type === "auth_url") console.log(`\nSign in with ChatGPT for Penny (20 minutes):\n\n${event.url}\n`);
         if (event.type === "progress") console.log("Checking your sign-in with OpenAI…");
       },
       async prompt(event) {
@@ -89,13 +89,13 @@ export async function loginChatGPT(dir: string) {
         console.log("Redirect received.");
         return answer.trim();
       },
-    }, { agentName: "dabloons", getDeviceId: () => deviceId });
+    }, { agentName: "Penny", getDeviceId: () => deviceId });
     // A cancelled login leaves the current session intact. A running server
     // keeps its old descriptor until restart, even if it refreshes meanwhile.
     const temp = join(dir, `${file}.${randomUUID()}.tmp`);
     writeFileSync(temp, JSON.stringify(token), { mode: 0o600, flag: "wx" });
     renameSync(temp, join(dir, file));
-    console.log("\nChatGPT connected. Restart the dabloons server to use it.");
+    console.log("\nChatGPT connected. Restart the Penny server to use it.");
   } catch (error) {
     // Never log a redirect, token response body, or the raw provider exception.
     const message = error instanceof Error ? error.message : "";

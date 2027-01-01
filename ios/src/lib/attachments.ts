@@ -107,7 +107,7 @@ export async function chooseFiles(): Promise<DraftAttachment[]> {
 }
 
 /**
- * Files shared to dabloons from another app (the share sheet's extension
+ * Files shared to Penny from another app (the share sheet's extension
  * hands them over in the app group): photos are shrunk like picked ones,
  * anything else goes as it is.
  */

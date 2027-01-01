@@ -1,7 +1,7 @@
-# dabloons as a rootless Podman quadlet: ~/.config/containers/systemd/dabloons.container
+# Penny as a rootless Podman quadlet: ~/.config/containers/systemd/dabloons.container
 # Edit the paths marked EDIT, then see deploy/README.md.
 [Unit]
-Description=dabloons server (rootless Podman)
+Description=Penny server (rootless Podman)
 After=network-online.target
 Wants=network-online.target
 
@@ -27,7 +27,7 @@ NoNewPrivileges=true
 Volume=%h/git/dabloons:/dabloons:ro
 # EDIT: your ledger: the directory with .hledger.journal. The agent edits it.
 Volume=%h/ledger:/ledger
-# Your dabloons home: agent.md, connectors/, data/ (see the README). The agent
+# Your Penny home: agent.md, connectors/, data/ (see the README). The agent
 # edits agent.md and writes connectors.
 Volume=%h/.dabloons:/var/lib/dabloons
 Environment=DABLOONS_HOME=/var/lib/dabloons
@@ -51,7 +51,7 @@ Secret=dabloons-apns-key,type=mount,mode=0400
 Environment=DABLOONS_APNS_KEY_PATH=/run/secrets/dabloons-apns-key
 
 Environment=HOME=/tmp
-Environment="GIT_AUTHOR_NAME=dabloons agent"
+Environment="GIT_AUTHOR_NAME=Penny agent"
 Exec=node src/cli.ts serve --ledger /ledger --port 8000
 HealthCmd=curl -sf http://localhost:8000/v1/health
 HealthInterval=30s

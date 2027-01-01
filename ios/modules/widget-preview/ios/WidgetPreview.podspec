@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
   s.version        = '1.0.0'
   s.summary        = 'Renders a home screen widget inside the app, as WidgetKit would'
   s.license        = 'MIT'
-  s.author         = 'dabloons'
+  s.author         = 'Penny'
   s.homepage       = 'https://github.com/g-tejas/dabloons'
   s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }

@@ -4,7 +4,7 @@ import type { ColorValue } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 function icon(name: keyof typeof MaterialIcons.glyphMap) {
   return function TabIcon({ color, size }: { color: ColorValue; size: number }) {
@@ -15,7 +15,7 @@ function icon(name: keyof typeof MaterialIcons.glyphMap) {
 export default function AppTabs() {
   const scheme = useColorScheme();
   const theme = Colors[scheme];
-  const { staged } = useDabloons();
+  const { staged } = usePenny();
 
   return (
     <Tabs

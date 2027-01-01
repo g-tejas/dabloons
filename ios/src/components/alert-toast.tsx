@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppColors } from '@/constants/theme';
 import type { ServerAlert } from '@/lib/protocol';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 const VISIBLE_MS = 6000;
 
@@ -17,7 +17,7 @@ const VISIBLE_MS = 6000;
  * server clears it. Tapping it opens Home.
  */
 export function AlertToast() {
-  const { alerts } = useDabloons();
+  const { alerts } = usePenny();
   const insets = useSafeAreaInsets();
   const [shown, setShown] = useState<ServerAlert | null>(null);
   const seen = useRef(new Set<string>());

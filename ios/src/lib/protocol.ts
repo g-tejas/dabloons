@@ -91,7 +91,7 @@ export function setPushRegistration(registration: typeof push) {
   pushListeners.forEach((listener) => listener());
 }
 
-export class DabloonsConnection {
+export class PennyConnection {
   readonly #url: string;
   readonly #token: string;
   readonly #events: ProtocolEvents;

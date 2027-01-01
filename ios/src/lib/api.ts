@@ -123,7 +123,7 @@ export type OpenRouterUsage = {
 
 export type AgentModel = { id: string; name: string; isDefault: boolean };
 
-export const dabloonsApi = {
+export const pennyApi = {
   health: () => request<Health>('/v1/health'),
   chat: () => chatRequest(''),
   chats: () => chatRequest<ChatSummary[]>('/sessions'),

@@ -10,7 +10,7 @@ import { tabBarController } from '@/components/compact-tab-controller';
 import { AppColors, Numerals } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
 import type { Transaction } from '@/lib/types';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /**
  * The review tab: every pending (`!`) transaction, newest day first, and the
@@ -18,7 +18,7 @@ import { useDabloons } from '@/state/dabloons';
  */
 export default function ReviewScreen() {
   const { scrollRef, onScroll } = tabBarController.useCollapsingScroll('review');
-  const { staged, loading, refreshing, refresh } = useDabloons();
+  const { staged, loading, refreshing, refresh } = usePenny();
   const days = useMemo(() => {
     const byDate = new Map<string, Transaction[]>();
     for (const transaction of staged) {

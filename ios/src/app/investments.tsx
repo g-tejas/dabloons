@@ -12,7 +12,7 @@ import { AppColors } from '@/constants/theme';
 import { today } from '@/lib/format';
 import { downsample, loadInvestments, performance, rangeStart, type InvestmentData, type Range } from '@/lib/investments';
 import { isInvestmentAccount } from '@/lib/ledger';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /**
  * Investments (from Accounts' Investments header): the holdings' value
@@ -21,7 +21,7 @@ import { useDabloons } from '@/state/dabloons';
  */
 export default function InvestmentsScreen() {
   const insets = useSafeAreaInsets();
-  const { db, accounts, verifiedDates } = useDabloons();
+  const { db, accounts, verifiedDates } = usePenny();
   const [range, setRange] = useState<Range>('3M');
   const [data, setData] = useState<InvestmentData | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());

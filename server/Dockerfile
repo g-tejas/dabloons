@@ -1,4 +1,4 @@
-# The dabloons server's runtime: Node 26 and the tools the ledger agent's shell
+# The Penny server's runtime: Node 26 and the tools the ledger agent's shell
 # uses. The code is not in the image: the quadlet mounts the repo checkout at
 # /dabloons (read-only) and runs it from there, so `git pull` + a restart
 # updates the server; the user's files (~/.dabloons) are mounted too. hledger

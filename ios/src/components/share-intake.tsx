@@ -7,7 +7,7 @@ import { fromShared } from '@/lib/attachments';
 import { shareFailed, shareIntoComposer } from '@/lib/composer-drafts';
 
 /**
- * Receives what is shared to dabloons from another app's share sheet (the
+ * Receives what is shared to Penny from another app's share sheet (the
  * expo-share-intent extension opens the app with it): the files go to the AI
  * chat's composer (`lib/composer-drafts.ts`) and the app switches to the AI tab. Problems are shown in
  * the chat too: an Alert raised while the app is still coming to the

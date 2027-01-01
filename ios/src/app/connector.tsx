@@ -9,7 +9,7 @@ import { AppColors } from '@/constants/theme';
 import type { ConnectorStatus, CredentialField } from '@/lib/protocol';
 import { statusText } from '@/lib/connectors';
 import { serverUrl } from '@/lib/server';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /**
  * One connector (or the AI agent's settings): what it does, how it is doing,
@@ -19,7 +19,7 @@ import { useDabloons } from '@/state/dabloons';
  */
 export default function ConnectorScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
-  const { connectors } = useDabloons();
+  const { connectors } = usePenny();
   const connector = connectors.find((c) => c.name === name);
   if (connector?.providers) return <AgentSettings providers={connector.providers} />;
 
@@ -31,7 +31,7 @@ export default function ConnectorScreen() {
 }
 
 function ConnectorForm({ connector }: { connector: ConnectorStatus }) {
-  const { configureConnector, switchConnector } = useDabloons();
+  const { configureConnector, switchConnector } = usePenny();
   // The switch's position while the server has not answered yet.
   const [switching, setSwitching] = useState<boolean | null>(null);
   // Only what the user typed; untouched fields are not sent.

@@ -21,7 +21,7 @@ import {
   money,
   seriesColor,
 } from '@/lib/subscriptions';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 /** How far ahead Upcoming looks. */
 const UPCOMING_DAYS = 30;
@@ -33,7 +33,7 @@ const UPCOMING_DAYS = 30;
  * the agent it was cancelled.
  */
 export default function SubscriptionsScreen() {
-  const { subscriptions } = useDabloons();
+  const { subscriptions } = usePenny();
   const cash = useMoney();
   const now = today();
   const monthly = subscriptions.reduce((sum, s) => sum + (s.monthlyValue ?? 0), 0);

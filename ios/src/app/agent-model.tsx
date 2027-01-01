@@ -5,12 +5,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppColors as C } from '@/constants/theme';
-import { dabloonsApi, type AgentModel } from '@/lib/api';
-import { useDabloons } from '@/state/dabloons';
+import { pennyApi, type AgentModel } from '@/lib/api';
+import { usePenny } from '@/state/penny';
 
 export default function AgentModelScreen() {
   const { provider } = useLocalSearchParams<{ provider: string }>();
-  const { connectors, configureConnector } = useDabloons();
+  const { connectors, configureConnector } = usePenny();
   const account = connectors.find((c) => c.name === 'agent')?.providers?.find((p) => p.id === provider);
   const selected = account?.model?.id;
   const [models, setModels] = useState<AgentModel[] | null>(null);
@@ -21,7 +21,7 @@ export default function AgentModelScreen() {
 
   useEffect(() => {
     const controller = new AbortController();
-    dabloonsApi.agentModels(provider, controller.signal).then((list) => {
+    pennyApi.agentModels(provider, controller.signal).then((list) => {
       if (!controller.signal.aborted) setModels(list);
     }).catch(() => {
       if (!controller.signal.aborted) setError(true);

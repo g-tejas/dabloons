@@ -14,7 +14,7 @@ public class WidgetPreviewModule: Module {
     /**
      * In the simulator only: a launch argument (`simctl launch … -DabloonsOpen
      * /widgets`), so a script can pair the app and open a screen without
-     * tapping through iOS's "Open in dabloons?" prompt. nil on a device.
+     * tapping through iOS's "Open in Penny?" prompt. nil on a device.
      */
     Function("simulatorArgument") { (key: String) -> String? in
       #if targetEnvironment(simulator)

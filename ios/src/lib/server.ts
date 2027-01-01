@@ -1,6 +1,6 @@
 /**
- * The dabloons server this app talks to: exactly one. Nothing is built in: the
- * user pairs with a server (a QR code from `dabloons pair`, or its URL and
+ * The server Penny talks to: exactly one. Nothing is built in: the
+ * user pairs with a server (a QR code from `penny pair`, or its URL and
  * one-time code). Pairing with another one replaces it. The server lives in
  * expo-sqlite's key-value store; this device's token for it in the Keychain
  * (expo-secure-store).
@@ -153,7 +153,7 @@ export function normalizeServerUrl(input: string): string | null {
   }
 }
 
-/** `dabloons://pair?url=…&code=…` (the QR code `dabloons pair` shows) → its parts. */
+/** `dabloons://pair?url=…&code=…` (the QR code `penny pair` shows) → its parts. */
 export function parsePairLink(link: string): { url: string; code: string } | null {
   const match = /^dabloons:\/\/\/?pair\?(.*)$/i.exec(link.trim());
   if (!match) return null;
@@ -165,7 +165,7 @@ export function parsePairLink(link: string): { url: string; code: string } | nul
 
 export type ServerCheck = { ok: true; name: string; push: boolean } | { ok: false; error: string };
 
-/** Whether `url` answers like a dabloons server (GET /v1/health, which needs no token). */
+/** Whether `url` answers like a Penny server (GET /v1/health, which needs no token). */
 export async function checkServer(url: string, timeoutMs = 8000): Promise<ServerCheck> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -173,7 +173,7 @@ export async function checkServer(url: string, timeoutMs = 8000): Promise<Server
     const response = await fetch(`${url}/v1/health`, { headers: { Accept: 'application/json' }, signal: controller.signal });
     if (!response.ok) return { ok: false, error: `The server answered ${response.status}` };
     const body = (await response.json().catch(() => null)) as { status?: string; name?: string; push?: boolean } | null;
-    if (body?.status !== 'ok') return { ok: false, error: 'This is not a dabloons server' };
+    if (body?.status !== 'ok') return { ok: false, error: 'This is not a Penny server' };
     return { ok: true, name: body.name ?? '', push: Boolean(body.push) };
   } catch {
     return { ok: false, error: controller.signal.aborted ? 'No answer within 8 seconds' : 'Could not reach it' };
@@ -183,7 +183,7 @@ export async function checkServer(url: string, timeoutMs = 8000): Promise<Server
 }
 
 /**
- * Pair with a server: trade the one-time code from `dabloons pair` for this
+ * Pair with a server: trade the one-time code from `penny pair` for this
  * device's token and make it the app's server (replacing any other). Throws
  * with a message for the user when it fails.
  */

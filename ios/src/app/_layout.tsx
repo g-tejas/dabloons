@@ -12,7 +12,7 @@ import { ShareIntake } from '@/components/share-intake';
 import { clearFilePreview } from '@/lib/file-preview';
 import { usePushNotifications } from '@/lib/notifications';
 import { serverToken, useServer } from '@/lib/server';
-import { DabloonsProvider } from '@/state/dabloons';
+import { PennyProvider } from '@/state/penny';
 import { simulatorArgument } from '../../modules/widget-preview';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -56,7 +56,7 @@ export default function RootLayout() {
         <StatusBar style="light" />
         {server && serverToken() ? (
           // Keyed on the server: pairing another starts over with its ledger and chat.
-          <DabloonsProvider key={server.url}>
+          <PennyProvider key={server.url}>
             <Stack>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'modal' }} />
@@ -72,7 +72,7 @@ export default function RootLayout() {
             </Stack>
             <AlertToast />
             <ShareIntake />
-          </DabloonsProvider>
+          </PennyProvider>
         ) : (
           <ServerSetup unpairedUrl={server?.url} />
         )}

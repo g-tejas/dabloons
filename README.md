@@ -36,7 +36,7 @@ In chat, you can set a budget, tell the agent how to group expenses or ask
   <img src="docs/screenshots/accounts.gif" width="30%" alt="Check net worth over time and compare returns on three funds.">
 </p>
 
-These demos use sample data and scripted AI replies. They show the previous design, when Penny was called dabloons.
+These demos use sample data and scripted AI replies. They show the previous design.
 
 <details>
 <summary>Screenshots</summary>
@@ -70,12 +70,12 @@ On iOS 27, open Shortcuts and set this up once:
 3. Add **Send to Penny**. Set **Input** to **Notification → Body** and **Source** to `PayLah`.
 
 <p align="center">
-  <img src="docs/screenshots/paylah.png" width="360" alt="The PayLah! notification and Send to dabloons action in Shortcuts">
+  <img src="docs/screenshots/paylah.png" width="360" alt="Shortcuts notification trigger for DBS PayLah!">
 </p>
 
 ## Setup
 
-You’ll need an iPhone and a dabloons server you run yourself. The server stores your
+You’ll need an iPhone and a Penny server you run yourself. The server stores your
 ledger in plain text files that [hledger](https://hledger.org) can read.
 
 The agent can edit your files and run commands as the server user. If you
@@ -87,17 +87,20 @@ Replace `https://ledger.example.com` with an address your phone can reach.
 
 ```bash
 git clone https://github.com/g-tejas/dabloons && cd dabloons
-./dabloons init ~/ledger        # skip if you already have a journal
-./dabloons serve --ledger ~/ledger --url https://ledger.example.com
+./penny init ~/ledger        # skip if you already have a journal
+./penny serve --ledger ~/ledger --url https://ledger.example.com
 ```
+
+Upgrading? The original `./dabloons` command is still supported. Both commands
+use the same `~/.dabloons` home, credentials and paired devices.
 
 The server listens on port 8000 by default. `--url` puts the address in the QR
 code. It doesn’t set up HTTPS.
 
 1. Scan the QR code with your iPhone camera to pair the app.
 2. Set your currency and accounts in **Settings → Preferences**.
-3. Pick an AI provider in **Settings → Connectors → AI agent**. For ChatGPT, run `./dabloons login` on the server and restart the service. Claude and OpenRouter use API keys.
+3. Pick an AI provider in **Settings → Connectors → AI agent**. For ChatGPT, run `./penny login` on the server and restart the service. Claude and OpenRouter use API keys.
 4. In **Settings → Connectors**, choose which accounts to connect. Only share inboxes and alerts you’re comfortable sending to your AI provider.
 
-Run `./dabloons help` to see the available commands. To add another source, see
+Run `./penny help` to see the available commands. To add another source, see
 [how to write a connector](server/connectors/README.md).

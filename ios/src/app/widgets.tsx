@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppColors } from '@/constants/theme';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 import { WidgetPreview } from '../../modules/widget-preview';
 
 type Family = 'systemSmall' | 'systemMedium';
@@ -22,7 +22,7 @@ const WIDGETS: { name: string; title: string; families: Family[] }[] = [
  */
 export default function WidgetsScreen() {
   const { only, mode } = useLocalSearchParams<{ only?: string; mode?: string }>();
-  const { lastUpdated } = useDabloons();
+  const { lastUpdated } = usePenny();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // iOS's widget sizes: 170/364 pt on the wider phones, 158/338 on the others.

@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AppColors } from '@/constants/theme';
 import { buildSpendTree, categoryColors, type Period, rowsIn, useSpendRows } from '@/lib/spend-tree';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 import { Crumbs } from './node-name';
 import { Transactions } from './transactions';
@@ -12,7 +12,7 @@ import { useDrill } from './use-drill';
 
 /** Home's "Where it went": a period (this month) as Explore's tiles, `width` wide, with the transactions once you pick or open one. */
 export function HomeTiles({ period, width, onInteracting }: { period: Period; width: number; onInteracting: (active: boolean) => void }) {
-  const { db } = useDabloons();
+  const { db } = usePenny();
   const rows = useSpendRows(db);
   const colors = useMemo(() => (rows ? categoryColors(rows) : new Map<string, string>()), [rows]);
   const tree = useMemo(() => (rows ? buildSpendTree(rowsIn(rows, period), colors) : null), [rows, period, colors]);

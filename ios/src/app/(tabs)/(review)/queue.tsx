@@ -30,15 +30,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TransactionDetail } from '@/components/transaction-detail';
 import { AppColors } from '@/constants/theme';
-import { dabloonsApi } from '@/lib/api';
-import { useDabloons } from '@/state/dabloons';
+import { pennyApi } from '@/lib/api';
+import { usePenny } from '@/state/penny';
 
 type Decision = 'confirm' | 'skip';
 
 const SWIPE_THRESHOLD = 108;
 
 export default function ReviewQueueScreen() {
-  const { staged, loading, error, approveTransaction } = useDabloons();
+  const { staged, loading, error, approveTransaction } = usePenny();
   // Opened from a transaction in the review list: start there, then the rest in order.
   const { start } = useLocalSearchParams<{ start?: string }>();
   const { width } = useWindowDimensions();
@@ -141,7 +141,7 @@ export default function ReviewQueueScreen() {
     translateY.value = withTiming(-exitDistance * 1.6, { duration: 260 }, (finished) => {
       if (finished) scheduleOnRN(advance, transaction.revision);
     });
-    dabloonsApi.commentOnTransaction(transaction.id, transaction.revision, comment).catch((cause: unknown) => {
+    pennyApi.commentOnTransaction(transaction.id, transaction.revision, comment).catch((cause: unknown) => {
       setCommentedCount((count) => count - 1);
       setCommentError(cause instanceof Error ? cause.message : 'Could not send the comment');
       setQueueIds((ids) => (ids.includes(transaction.revision) ? ids : [...ids, transaction.revision]));

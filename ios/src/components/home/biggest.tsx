@@ -10,7 +10,7 @@ import { useMoney } from '@/lib/privacy';
 import { useSettings } from '@/lib/settings';
 import { categoryColors, mix, NEUTRAL, useSpendRows } from '@/lib/spend-tree';
 import type { Transaction } from '@/lib/types';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 import { card, relativeDay, Section } from './ui';
 
@@ -19,7 +19,7 @@ import { card, relativeDay, Section } from './ui';
  * in its category's colour from the tiles above.
  */
 export function Biggest({ transactions, month }: { transactions: Transaction[]; month: string }) {
-  const { db } = useDabloons();
+  const { db } = usePenny();
   const rows = useSpendRows(db);
   const colors = useMemo(() => {
     const byKey = new Map<string, string>();

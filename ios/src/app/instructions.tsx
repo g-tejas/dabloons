@@ -24,7 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Markdown } from '@/components/assistant/markdown';
 import { AppColors, Numerals } from '@/constants/theme';
-import { ApiError, dabloonsApi, type AgentInstructions } from '@/lib/api';
+import { ApiError, pennyApi, type AgentInstructions } from '@/lib/api';
 
 /**
  * The agent's instructions (the server's --agent-md file): how it keeps the
@@ -45,7 +45,7 @@ export default function InstructionsScreen() {
 
   const load = useCallback(async () => {
     try {
-      setDoc(await dabloonsApi.instructions());
+      setDoc(await pennyApi.instructions());
       setLoadError(null);
     } catch (cause) {
       setLoadError(cause instanceof Error ? cause.message : 'Could not load the instructions');
@@ -54,7 +54,7 @@ export default function InstructionsScreen() {
 
   useEffect(() => {
     let live = true;
-    dabloonsApi
+    pennyApi
       .instructions()
       .then((loaded) => live && setDoc(loaded))
       .catch((cause: unknown) => live && setLoadError(cause instanceof Error ? cause.message : 'Could not load the instructions'));
@@ -104,7 +104,7 @@ export default function InstructionsScreen() {
     Keyboard.dismiss();
     setSaving(true);
     try {
-      const saved = await dabloonsApi.saveInstructions(text, version);
+      const saved = await pennyApi.saveInstructions(text, version);
       setDoc(saved);
       setDraft(null);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -124,7 +124,7 @@ export default function InstructionsScreen() {
           },
           {
             onPress: () => {
-              void dabloonsApi
+              void pennyApi
                 .instructions()
                 .then((latest) => save(text, latest.version))
                 .catch(() => undefined);

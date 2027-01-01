@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppColors as C, Numerals } from '@/constants/theme';
-import { dabloonsApi, type OpenRouterUsage } from '@/lib/api';
+import { pennyApi, type OpenRouterUsage } from '@/lib/api';
 import { useMoney } from '@/lib/privacy';
 
 /** OpenRouter bills in USD, regardless of the ledger's home currency. */
@@ -22,7 +22,7 @@ export function OpenRouterSpend() {
     request.current = controller;
     setLoading(true);
     setError(null);
-    dabloonsApi.openRouterUsage(controller.signal).then((data) => {
+    pennyApi.openRouterUsage(controller.signal).then((data) => {
       if (!controller.signal.aborted) setUsage(data);
     }).catch((cause) => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load usage');

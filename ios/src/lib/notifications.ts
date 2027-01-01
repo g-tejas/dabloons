@@ -6,7 +6,7 @@ import { Linking, Platform } from 'react-native';
 
 import { withBackgroundTime } from '../../modules/background-time';
 
-import { dabloonsApi } from '@/lib/api';
+import { pennyApi } from '@/lib/api';
 import { setPushRegistration } from '@/lib/protocol';
 import type { Transaction } from '@/lib/types';
 import { simulatorArgument } from '../../modules/widget-preview';
@@ -56,8 +56,8 @@ async function actOnReview(response: Notifications.NotificationResponse) {
   // suspended mid-request (the server gets it, the app never hears back).
   await withBackgroundTime(`review ${action}`, async () => {
     try {
-      if (action === 'approve') await dabloonsApi.confirmTransaction(id, revision);
-      else await dabloonsApi.commentOnTransaction(id, revision, comment!);
+      if (action === 'approve') await pennyApi.confirmTransaction(id, revision);
+      else await pennyApi.commentOnTransaction(id, revision, comment!);
       await Notifications.dismissNotificationAsync(request.identifier);
       if (action === 'approve') await Notifications.setBadgeCountAsync(Math.max(0, (await Notifications.getBadgeCountAsync()) - 1));
     } catch (error) {

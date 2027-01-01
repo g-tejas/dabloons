@@ -47,7 +47,7 @@ import { AppColors, Numerals } from '@/constants/theme';
 import { formatMoney, today } from '@/lib/format';
 import type { DayStats } from '@/lib/ledger-db';
 import type { Transaction } from '@/lib/types';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 import { homeCurrency } from '@/lib/settings';
 
 type Level = 'time' | 'year' | 'month' | 'day' | 'entry';
@@ -103,7 +103,7 @@ const PARENT: Record<Level, Level | null> = {
 };
 
 export default function TransactionsScreen() {
-  const { reconciled, dayStats, loading, error, online } = useDabloons();
+  const { reconciled, dayStats, loading, error, online } = usePenny();
   const insets = useSafeAreaInsets();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const geometry = useMemo<Geometry>(

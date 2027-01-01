@@ -1,7 +1,7 @@
 /**
  * The ledger as one SQLite file.
  *
- * The dabloons server builds finance.sqlite from the hledger journals within
+ * The Penny server builds finance.sqlite from the hledger journals within
  * seconds of any change; Grafana reads the same database. The server serves it
  * at /v1/snapshot (ETag = version, a hash of the journal files) and says over
  * the protocol (lib/protocol.ts) when there is a new one. The app keeps the

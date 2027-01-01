@@ -15,9 +15,9 @@ import { ChatDrawerVisibility } from '@/components/app-tabs';
 import { ChatIcon } from '@/components/assistant/chat-icon';
 import type { useChat } from '@/components/assistant/use-chat';
 import { AppColors as C } from '@/constants/theme';
-import { dabloonsApi } from '@/lib/api';
+import { pennyApi } from '@/lib/api';
 import type { ChatSummary } from '@/lib/types';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 
 type Model = ReturnType<typeof useChat>;
 
@@ -69,7 +69,7 @@ export function ChatDrawer({ model, hasDraft, focus, attaching, children }: Draw
   const [query, setQuery] = useState('');
   const [rename, setRename] = useState<{ id: string; text: string } | null>(null);
   const { chat, sessions, refreshHistory, historyError, changing, outgoing } = model;
-  const { unreadChats } = useDabloons();
+  const { unreadChats } = usePenny();
   const focused = useIsFocused();
   const { chatId: target } = useLocalSearchParams<{ chatId?: string }>();
   const active = sessions?.find((row) => row.id === chat?.id);
@@ -92,7 +92,7 @@ export function ChatDrawer({ model, hasDraft, focus, attaching, children }: Draw
     if (!chat || !focused || visible || changing || target || chat.running || AppState.currentState !== 'active') return;
     const entry = unreadChats[chat.id];
     if (entry && chat.messages.some((message) => message.role === 'assistant' && message.id === entry)) {
-      void dabloonsApi.readChat(chat.id, entry).catch(() => {}); // Retry on reconnect.
+      void pennyApi.readChat(chat.id, entry).catch(() => {}); // Retry on reconnect.
     }
   }, [chat, focused, visible, changing, target, unreadChats]);
 

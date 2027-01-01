@@ -88,7 +88,7 @@ actor ShortcutOutbox {
     case 200: return try JSONDecoder().decode(Answer.self, from: data).answer
     case 202: return "That’s taking a little longer. Check the Siri chat in Penny for the answer."
     case 401: throw ShortcutError.pairing
-    case 404: return "Update your dabloons server to use Ask Penny."
+    case 404: return "Update your server to use Ask Penny."
     case 409: return "Open Penny and check your AI agent settings."
     default: return "I couldn’t get an answer. Check the AI tab in Penny."
     }

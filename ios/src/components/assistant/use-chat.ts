@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { dabloonsApi } from '@/lib/api';
+import { pennyApi } from '@/lib/api';
 import type { DraftAttachment } from '@/lib/attachments';
 import { followChat } from '@/lib/chat-stream';
 import { draftPreview, forgetComposer, selectComposer } from '@/lib/composer-drafts';
@@ -37,7 +37,7 @@ export function useChat() {
   const refreshHistory = useCallback(async () => {
     const seq = ++requests.current;
     try {
-      const rows = await dabloonsApi.chats();
+      const rows = await pennyApi.chats();
       if (seq !== requests.current || server !== serverUrl()) return;
       setSessions(rows);
       setHistoryError(null);
@@ -96,7 +96,7 @@ export function useChat() {
         loading = true;
         const before = latest.current;
         try {
-          const next = await dabloonsApi.chat();
+          const next = await pennyApi.chat();
           if (!signal.aborted) receive(next);
         } catch (cause) {
           if (!signal.aborted && before === latest.current) {
@@ -188,7 +188,7 @@ export function useChat() {
     enqueue(async () => {
       try {
         const attachments = files.map(({ name, mimeType, data }) => ({ name, mimeType, data }));
-        receive(await dabloonsApi.sendChatMessage(message.content, attachments, sessionId, message.id));
+        receive(await pennyApi.sendChatMessage(message.content, attachments, sessionId, message.id));
         dismiss(message.id);
       } catch (cause) {
         if (delivered(latest.current, message.id)) return;
@@ -222,7 +222,7 @@ export function useChat() {
     const sessionId = chat.id;
     enqueue(async () => {
       try {
-        receive(await dabloonsApi.controlChat(sessionId, action, messageId));
+        receive(await pennyApi.controlChat(sessionId, action, messageId));
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Could not update the chat');
       } finally {
@@ -239,7 +239,7 @@ export function useChat() {
     }
     const reuse = vacant.current;
     if (!id) vacant.current = undefined;
-    return change(() => dabloonsApi.openChat(id, reuse));
+    return change(() => pennyApi.openChat(id, reuse));
   }
 
   const history = sessions?.flatMap((row) => {
@@ -253,7 +253,7 @@ export function useChat() {
     chat, live, outgoing: outgoing.filter((item) => item.sessionId === chat?.id),
     send, retry: upload, dismiss, control, controlling, error, setError, connectionError,
     sessions: history, historyError, refreshHistory, changing, background, openChat,
-    editChat: (id: string, edit: { title?: string; pinned?: boolean }) => change(() => dabloonsApi.editChat(id, edit)),
-    deleteChat: (id: string) => change(() => dabloonsApi.deleteChat(id), id),
+    editChat: (id: string, edit: { title?: string; pinned?: boolean }) => change(() => pennyApi.editChat(id, edit)),
+    deleteChat: (id: string) => change(() => pennyApi.deleteChat(id), id),
   };
 }

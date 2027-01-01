@@ -21,7 +21,7 @@ import { LedgerChart, periodBaseline, type ChartPeriod } from '@/components/fina
 import { AppColors, Numerals } from '@/constants/theme';
 import { chartSeries, isInvestmentAccount, type AccountOption } from '@/lib/ledger';
 import { useMoney } from '@/lib/privacy';
-import { useDabloons } from '@/state/dabloons';
+import { usePenny } from '@/state/penny';
 import { simulatorArgument } from '../../../../modules/widget-preview';
 
 type Section = { key: string; title: string; tree: AccountNode[]; total: number; investments: boolean };
@@ -39,7 +39,7 @@ export default function AccountsScreen() {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [period, setPeriod] = useState<ChartPeriod>('3M');
   const [showEmpty, setShowEmpty] = useState(false);
-  const { db, accounts, balanceSeries, verifiedDates, refreshing, online, error, refresh } = useDabloons();
+  const { db, accounts, balanceSeries, verifiedDates, refreshing, online, error, refresh } = usePenny();
   const series = useMemo(() => chartSeries(balanceSeries['net-worth']), [balanceSeries]);
   const history = useAccountHistory(db);
 

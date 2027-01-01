@@ -4,7 +4,7 @@
  * default ~/.dabloons/connectors) is one connector (its file name is its name),
  * loaded at startup and again whenever the file changes, so the agent can write
  * new ones and they run at once. There is no other kind: the ones that come
- * with dabloons (server/connectors/ here) are only copied in when the directory
+ * with Penny (server/connectors/ here) are only copied in when the directory
  * is first made, and are the user's from then on. A connector only knows its
  * source: what credentials it needs, how to fetch what is new, and how the
  * agent should see it. The host (below) does everything else, the same way for
@@ -650,7 +650,7 @@ export class ConnectorError extends Error {
   }
 }
 
-/** The connectors that come with dabloons, and the guide (README.md) for writing one. */
+/** The connectors that come with Penny, and the guide (README.md) for writing one. */
 export const EXAMPLES_DIR = fileURLToPath(new URL("../connectors", import.meta.url));
 
 /**

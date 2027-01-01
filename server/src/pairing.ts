@@ -1,7 +1,7 @@
 /**
  * Printing a pairing code: a QR code holding dabloons://pair?url=…&code=… (the
  * app scans it, or the iPhone Camera opens it), plus the URL and code to type
- * by hand. Shown by `dabloons pair`, and in the server's output at startup
+ * by hand. Shown by `penny pair`, and in the server's output at startup
  * while no device is paired.
  */
 import QRCode from "qrcode";
@@ -18,6 +18,6 @@ export async function printPairing(devices: DeviceRegistry, url: string | undefi
   } else {
     lines.push("Pair Penny: in the app enter this server's URL and:", "");
   }
-  lines.push(`  Code    ${code}`, "", `The code works once, until ${until}. \`dabloons pair\` makes another.`, "");
+  lines.push(`  Code    ${code}`, "", `The code works once, until ${until}. \`penny pair\` makes another.`, "");
   print(lines.join("\n"));
 }

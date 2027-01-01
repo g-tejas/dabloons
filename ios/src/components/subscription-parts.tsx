@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { dabloonsApi } from '@/lib/api';
+import { pennyApi } from '@/lib/api';
 import type { Subscription } from '@/lib/ledger-db';
 
 /** Pieces both subscription screens use: a subscription's initial in its colour, and ending one. */
@@ -22,7 +22,7 @@ export function confirmCancelled(subscription: Subscription) {
       text: 'Yes, cancelled',
       onPress: () => {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        void dabloonsApi
+        void pennyApi
           .sendChatMessage(`I cancelled ${subscription.name}: remove its subscription rule (subscription:${subscription.id}).`)
           .catch((cause: unknown) => Alert.alert('Could not reach the assistant', cause instanceof Error ? cause.message : String(cause)));
         router.navigate('/(tabs)/(assistant)');

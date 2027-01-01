@@ -24,8 +24,8 @@ export function ServerSetup({ unpairedUrl }: { unpairedUrl?: string }) {
         <Text style={styles.title}>{unpairedUrl ? 'Pair again' : 'Connect to your server'}</Text>
         <Text style={styles.body}>
           {unpairedUrl
-            ? `${unpairedUrl.replace(/^https?:\/\//, '')} no longer knows this phone. Run \`dabloons pair\` on the server and scan the code.`
-            : 'Penny reads your ledger from a dabloons server you run. Run `dabloons pair` on it, then scan the QR code it shows.'}
+            ? `${unpairedUrl.replace(/^https?:\/\//, '')} no longer knows this phone. Run \`penny pair\` on the server and scan the code.`
+            : 'Penny reads your ledger from a server you run. Run `penny pair` on it, then scan the QR code it shows.'}
         </Text>
         <PairServer initialUrl={fromLink?.url ?? unpairedUrl} initialCode={fromLink?.code} key={link ?? ''} />
       </KeyboardAvoidingView>
@@ -34,7 +34,7 @@ export function ServerSetup({ unpairedUrl }: { unpairedUrl?: string }) {
 }
 
 /**
- * Pairing: scan the QR code from `dabloons pair` (it holds the server's URL and
+ * Pairing: scan the QR code from `penny pair` (it holds the server's URL and
  * a one-time code), or type both. On success it becomes the app's server.
  * With both `initialUrl` and `initialCode` (a pairing link), it pairs at once.
  */
@@ -178,7 +178,7 @@ function QrScanner({ visible, onClose, onScanned }: { visible: boolean; onClose:
             </Text>
           </View>
         )}
-        <Text style={styles.scannerHint}>Run `dabloons pair` on the server and point the camera at the QR code.</Text>
+        <Text style={styles.scannerHint}>Run `penny pair` on the server and point the camera at the QR code.</Text>
       </View>
     </Modal>
   );

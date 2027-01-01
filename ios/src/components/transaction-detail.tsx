@@ -132,8 +132,7 @@ export function TransactionDetail({
 
     <Text selectable style={[styles.entryFooter, { color: faint }]}>
       {formatAccessibleDate(transaction.date)}
-      {'\n'}
-      {transaction.source}
+      {!receipt && `\n${transaction.source}`}
     </Text>
     </View>
   );

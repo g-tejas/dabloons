@@ -21,7 +21,7 @@ import { LedgerError, runHooks, type AgentEdit, type HookLedger } from "./hooks.
 export { LedgerError } from "./hooks.ts";
 import { accountGroup as groupOf, DEFAULTS, readSettings, type Settings } from "../settings.ts";
 
-export const SCHEMA_VERSION = "5";
+export const SCHEMA_VERSION = "6";
 /** The settings this build uses (set at the start of build(); builds never overlap). */
 let settings: Settings = DEFAULTS;
 /** The home currency: every value is in it. */
@@ -37,6 +37,7 @@ type Amount = {
 type Posting = {
   paccount: string;
   ptype: string;
+  pdate: string | null;
   pamount: Amount[];
   pbalanceassertion: { baamount: Amount; bainclusive: boolean } | null;
   pcomment: string;
@@ -178,7 +179,10 @@ function parseTravel(value: string, warnings: Set<string>): Trip {
 const STATUS: Record<string, string> = { Unmarked: "", Pending: "!", Cleared: "*" };
 
 function amountText(a: Amount): string {
-  const num = decFormat(decimalOf(a));
+  return withCommodity(a, decFormat(decimalOf(a)));
+}
+
+function withCommodity(a: Amount, num: string): string {
   const sym = a.acommodity;
   if (!sym) return num;
   const spaced = a.astyle.ascommodityspaced;
@@ -186,7 +190,7 @@ function amountText(a: Amount): string {
   return spaced ? `${num} ${sym}` : `${num}${sym}`;
 }
 
-function sourceBlock(t: Txn, texts: Map<string, string[]>, root: string): [string, number, string] {
+function sourceBlock(t: Txn, texts: Map<string, string[]>, root: string) {
   const [start, end] = t.tsourcepos;
   const path = start.sourceName;
   const rel = relative(root, path);
@@ -199,9 +203,53 @@ function sourceBlock(t: Txn, texts: Map<string, string[]>, root: string): [strin
     } catch {}
     texts.set(path, lines);
   }
-  const lines = texts.get(path)!.slice(start.sourceLine - 1, end.sourceLine - 1);
-  const revision = createHash("sha1").update(lines.join("\n")).digest("hex").slice(0, 12);
-  return [relPath, start.sourceLine, revision];
+  const raw = texts.get(path)!.slice(start.sourceLine - 1, end.sourceLine - 1).join("\n");
+  const revision = createHash("sha1").update(raw).digest("hex").slice(0, 12);
+  return { file: relPath, line: start.sourceLine, revision, raw };
+}
+
+type BalancePoint = { date: string; amount: string };
+type ReviewBalance = BalancePoint & {
+  account: string;
+  previous?: BalancePoint & { change: string };
+};
+export type ReviewEntry = { raw: string; balances?: ReviewBalance[] };
+
+/** Use native assertions, never the valued report or the zero posting's commodity.
+ * A payment with an assertion is still a receipt, but can be the previous point. */
+function reviewBalances(txns: Txn[]) {
+  const checks = txns.flatMap((t) => {
+    const points = t.tpostings.flatMap((p) => p.pbalanceassertion
+      ? [{ date: p.pdate ?? t.tdate, account: p.paccount, assertion: p.pbalanceassertion }]
+      : []);
+    const standalone = points.length > 0 && t.tstatus === "Pending" &&
+      t.tpostings.every((p) => p.pamount.every((a) => decimalOf(a).m === 0n));
+    return points.map((point) => ({ ...point, seq: t.tindex, standalone }));
+  });
+  // hledger checks posting dates in order, breaking ties by journal order.
+  checks.sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq);
+  const last = new Map<string, { date: string; amount: Amount }>();
+  const result = new Map<number, ReviewBalance[]>();
+  for (const { date, account, assertion, seq, standalone } of checks) {
+    const amount = assertion.baamount;
+    const key = JSON.stringify([account, amount.acommodity, assertion.bainclusive]);
+    if (standalone) {
+      const point: ReviewBalance = { account, date, amount: amountText(amount) };
+      const prior = last.get(key);
+      if (prior) {
+        const old = decimalOf(prior.amount);
+        const delta = decAdd(decimalOf(amount), { m: -old.m, p: old.p });
+        const sign = delta.m > 0n ? "+" : delta.m < 0n ? "−" : "";
+        const change = sign + withCommodity(amount, decFormat({ m: delta.m < 0n ? -delta.m : delta.m, p: delta.p }));
+        point.previous = { date: prior.date, amount: amountText(prior.amount), change };
+      }
+      const list = result.get(seq) ?? [];
+      list.push(point);
+      result.set(seq, list);
+    }
+    last.set(key, { date, amount });
+  }
+  return result;
 }
 
 type Row = (string | number | null)[];
@@ -209,6 +257,7 @@ type Row = (string | number | null)[];
 function exportLedger(valuedJson: string, rawTransactions: Txn[], root: string) {
   const data: Txn[] = JSON.parse(valuedJson);
   const raw = new Map<number, Txn>(rawTransactions.map((t) => [t.tindex, t]));
+  const balances = reviewBalances(rawTransactions);
   const postings: Row[] = [];
   const transactions: Row[] = [];
   const txnPostings: Row[] = [];
@@ -222,8 +271,9 @@ function exportLedger(valuedJson: string, rawTransactions: Txn[], root: string) 
     const payee = (sep >= 0 ? desc.slice(0, sep) : desc).trim();
     const note = (sep >= 0 ? desc.slice(sep + 3) : "").trim();
     const rt = raw.get(t.tindex)!;
-    const [rel, line, revision] = sourceBlock(rt, texts, root);
-    const txnId = `${rel}:${line}`;
+    const { file, line, revision, raw: text } = sourceBlock(rt, texts, root);
+    const txnId = `${file}:${line}`;
+    const review: ReviewEntry | null = t.tstatus === "Pending" ? { raw: text, balances: balances.get(t.tindex) } : null;
     const ttags = new Map<string, string>(t.ttags ?? []);
     const travelT = (ttags.get("travel") ?? "").trim() || null;
     if (travelT && !trips.has(travelT)) trips.set(travelT, parseTravel(travelT, warnings));
@@ -231,7 +281,7 @@ function exportLedger(valuedJson: string, rawTransactions: Txn[], root: string) 
     transactions.push([
       txnId, t.tdate, t.tstatus, STATUS[t.tstatus] ?? "", desc, payee, note,
       t.tcode, t.tcomment.trim(), pyDumps(ttags), travelT, tn, ts, te,
-      rel, line, revision, t.tindex,
+      file, line, revision, t.tindex, review && JSON.stringify(review),
     ]);
     t.tpostings.forEach((p, i) => {
       const amounts = p.pamount;
@@ -347,7 +397,8 @@ CREATE TABLE transactions (
     code TEXT NOT NULL, comment TEXT NOT NULL, tags TEXT NOT NULL,
     travel TEXT, trip_name TEXT, trip_start TEXT, trip_end TEXT,
     source_file TEXT NOT NULL, source_line INTEGER NOT NULL, revision TEXT NOT NULL,
-    seq INTEGER NOT NULL
+    seq INTEGER NOT NULL,
+    review TEXT -- pending only: JSON with the revision's exact lines and standalone balance comparisons
 );
 CREATE INDEX transactions_date_idx ON transactions (date);
 -- Every posting as written. value is the home-currency amount (cost, else market value
@@ -629,7 +680,7 @@ export async function build(journal: string, version: string, bin = "hledger", u
     };
     db.exec("BEGIN");
     insert("meta", meta, 2);
-    insert("transactions", transactions, 18);
+    insert("transactions", transactions, 19);
     insert("transaction_postings", txnPostings, 11);
     insert("postings", postings, 17);
     insert("budgets", budgets, 3);

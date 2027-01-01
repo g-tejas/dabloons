@@ -162,6 +162,7 @@ type TransactionRow = {
   source_file: string;
   source_line: number;
   revision: string;
+  review: string | null;
   seq: number;
   amount: number;
   category: string;
@@ -180,17 +181,19 @@ type PostingRow = {
 
 /**
  * Every transaction with its postings, in journal order, with its headline
- * amount and category. Pending (`!`) ones are the review queue. Pure
- * balance-assertion entries (all postings zero) are left out; they show up as
- * verified dates instead.
+ * amount and category. Include pending assertions in the cached review queue
+ * without adding them to the reconciled timeline or any spending query.
  */
-export async function loadTransactions(db: SQLiteDatabase): Promise<Transaction[]> {
+export async function loadTransactions({ db, meta }: Ledger): Promise<Transaction[]> {
+  const review = Number(meta.schema_version) >= 6 ? 't.review' : 'NULL';
   const [rows, postingRows] = await Promise.all([
     db.getAllAsync<TransactionRow>(
       `WITH ${LEDGER_CTES}
        SELECT t.id, t.date, t.mark, t.payee, t.note, t.description, t.comment, t.tags,
-              t.source_file, t.source_line, t.revision, t.seq, x.amount, x.category
-       FROM transactions t JOIN txn x ON x.id = t.id ORDER BY t.seq`,
+              t.source_file, t.source_line, t.revision, t.seq, ${review} AS review,
+              coalesce(x.amount, 0) AS amount, coalesce(x.category, 'transfer') AS category
+       FROM transactions t LEFT JOIN txn x ON x.id = t.id
+       WHERE x.id IS NOT NULL OR t.mark = '!' ORDER BY t.seq`,
     ),
     db.getAllAsync<PostingRow>(
       `SELECT txn_id, account, commodity, quantity, amount_text, value, assertion, comment
@@ -227,6 +230,7 @@ export async function loadTransactions(db: SQLiteDatabase): Promise<Transaction[
       comment: row.comment,
       tags: JSON.parse(row.tags || '{}') as Record<string, string>,
       source: `${row.source_file}:${row.source_line}`,
+      review: row.review ? JSON.parse(row.review) : undefined,
       postings: list,
       state: row.mark === '!' ? 'staged' : 'reconciled',
       created_at: row.date,

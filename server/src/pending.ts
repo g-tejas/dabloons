@@ -4,6 +4,7 @@
  * (ios/src/lib/types.ts `Transaction`). The headline amount and category follow
  * the app's own rules (ios/src/lib/ledger-db.ts LEDGER_CTES).
  */
+import type { ReviewEntry } from "./ledger/build.ts";
 import type { Snapshot } from "./ledger/ledger.ts";
 
 export type PendingPosting = {
@@ -27,6 +28,7 @@ export type PendingTransaction = {
   comment: string;
   tags: Record<string, string>;
   source: string;
+  review: ReviewEntry;
   postings: PendingPosting[];
   state: "staged";
   created_at: string;
@@ -49,6 +51,7 @@ type Row = {
   tags: string;
   source_file: string;
   source_line: number;
+  review: string;
   revision: string;
   seq: number;
 };
@@ -68,7 +71,7 @@ export function pendingTransactions(snapshot: Snapshot): PendingTransaction[] {
   try {
     const rows = db
       .prepare(
-        `SELECT id, date, mark, payee, note, description, comment, tags, source_file, source_line, revision, seq
+        `SELECT id, date, mark, payee, note, description, comment, tags, source_file, source_line, review, revision, seq
          FROM transactions WHERE mark = '!' ORDER BY seq`,
       )
       .all() as Row[];
@@ -95,6 +98,7 @@ export function pendingTransactions(snapshot: Snapshot): PendingTransaction[] {
         comment: row.comment,
         tags: JSON.parse(row.tags || "{}") as Record<string, string>,
         source: `${row.source_file}:${row.source_line}`,
+        review: JSON.parse(row.review),
         postings: list.map((p) => ({
           account: p.account,
           commodity: p.commodity ?? "",

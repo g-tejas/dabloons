@@ -16,7 +16,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -28,7 +28,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { TransactionDetail } from '@/components/transaction-detail';
+import { ReviewCard } from '@/components/review-card';
 import { AppColors } from '@/constants/theme';
 import { pennyApi } from '@/lib/api';
 import { usePenny } from '@/state/penny';
@@ -247,7 +247,7 @@ export default function ReviewQueueScreen() {
           <>
             <View style={styles.deck}>
               {next ? (
-                <View style={styles.nextCard}>
+                <View style={styles.nextCard} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <Text numberOfLines={1} style={styles.nextCardTitle}>
                     {next.memo || next.payee}
                   </Text>
@@ -255,7 +255,7 @@ export default function ReviewQueueScreen() {
               ) : null}
 
               <GestureDetector gesture={pan}>
-                <Animated.View style={[styles.card, cardStyle]}>
+                <Animated.View style={[styles.card, current.review?.balances?.length ? styles.petrol : styles.receipt, cardStyle]}>
                   <Animated.View style={[styles.decisionBadge, styles.confirmBadge, confirmStyle]}>
                     <Ionicons color={AppColors.accentText} name="checkmark" size={18} />
                     <Text style={styles.confirmBadgeText}>CONFIRM</Text>
@@ -265,12 +265,7 @@ export default function ReviewQueueScreen() {
                     <Text style={styles.skipBadgeText}>SKIP</Text>
                   </Animated.View>
 
-                  <ScrollView
-                    contentContainerStyle={styles.cardContent}
-                    key={current.id}
-                    showsVerticalScrollIndicator={false}>
-                    <TransactionDetail receipt background={AppColors.paper} ink={AppColors.paperInk} transaction={current} />
-                  </ScrollView>
+                  <ReviewCard key={current.revision} transaction={current} />
                 </Animated.View>
               </GestureDetector>
             </View>
@@ -469,8 +464,9 @@ const styles = StyleSheet.create({
   deck: { flex: 1, justifyContent: 'flex-start', position: 'relative' },
   nextCard: { backgroundColor: AppColors.surfaceMuted, borderColor: AppColors.border, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, bottom: 0, left: 10, overflow: 'hidden', paddingHorizontal: 24, paddingTop: 22, position: 'absolute', right: 10, top: 14, transform: [{ scale: 0.965 }] },
   nextCardTitle: { color: AppColors.textTertiary, fontSize: 14, fontWeight: '700' },
-  card: { backgroundColor: AppColors.paper, borderColor: AppColors.glassBorder, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, bottom: 16, left: 0, overflow: 'hidden', position: 'absolute', right: 0, shadowColor: '#000000', shadowOffset: { height: 16, width: 0 }, shadowOpacity: 0.32, shadowRadius: 24, top: 0 },
-  cardContent: { padding: 22, paddingBottom: 32 },
+  petrol: { backgroundColor: AppColors.petrol },
+  receipt: { backgroundColor: AppColors.paper },
+  card: { borderColor: AppColors.glassBorder, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, bottom: 16, left: 0, overflow: 'hidden', position: 'absolute', right: 0, shadowColor: '#000000', shadowOffset: { height: 16, width: 0 }, shadowOpacity: 0.32, shadowRadius: 24, top: 0 },
   decisionBadge: { alignItems: 'center', borderRadius: 17, flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingVertical: 8, position: 'absolute', top: 20, zIndex: 3 },
   confirmBadge: { backgroundColor: AppColors.coin, left: 20 },
   confirmBadgeText: { color: AppColors.accentText, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },

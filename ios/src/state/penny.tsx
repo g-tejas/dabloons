@@ -114,7 +114,7 @@ async function readLedger(ledger: Ledger) {
   const monthly = budgets.find((b) => b.monthly && b.start <= day && day < b.end);
   const [transactions, accounts, verifiedDates, dayStats, totals, expenses, pending, home, subscriptions, ...series] =
     await Promise.all([
-      loadTransactions(db),
+      loadTransactions(ledger),
       loadAccounts(db),
       loadVerifiedDates(db),
       loadDayStats(db),

@@ -23,7 +23,15 @@ export type TransactionInput = {
   transaction_group_id?: string | null;
 };
 
+type BalancePoint = { date: string; amount: string };
+export type ReviewBalance = BalancePoint & {
+  account: string;
+  previous?: BalancePoint & { change: string };
+};
+
 export type Transaction = TransactionInput & {
+  /** The server's source block for this revision; balances only on standalone assertions. */
+  review?: { raw: string; balances?: ReviewBalance[] };
   /** `file:line` of the transaction in the hledger journals. */
   id: string;
   transaction_group_id: string;

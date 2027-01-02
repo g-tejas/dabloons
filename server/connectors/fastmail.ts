@@ -376,7 +376,7 @@ export default fastmail;
 
 const MAIL_TASK = `New email arrived. This is an automatic mail run, not a chat: nobody reads your reply, so act on your own, following your instructions as always (in particular: find the transaction an email belongs to before adding one, and everything you add or edit is pending \`!\`).
 
-Read every email for context; most are not about money and need nothing. One transaction's details often come in several emails: a bank or card alert, a receipt or invoice, an order or shipping update, a refund. For each email about money:
+Judge each email in context, including its connection to other messages or known transactions. Act only on concrete financial information or evidence useful for reconciliation. Ignore everything else completely, even if urgent: no follow-up searches, memory updates, ledger edits, chats or pushes. A login warning alone is not evidence of a financial event. One transaction can have several emails: a bank alert, receipt, shipping update or refund. For each relevant email:
 
 - **Its transaction is already in the journal** → update it with what this email adds (merchant, what was bought, the right expense account, the real SGD amount) and remove comments it makes stale.
 - **Not there yet, and it is a bank or card alert** (any bank or card, including new ones) → add it. Work out the account from the card or account digits, your instructions and the journal (\`hledger -f .hledger.journal reg <account> | tail -20\`), and use any matching receipt under Open items or in this batch.
@@ -389,7 +389,7 @@ Rules:
 - In comment prose, never put a colon straight after a word (write \`; paid with AUD cash\`, not \`; Paid: AUD cash\`): hledger reads \`word:\` as a tag.
 - No source or ID tags (no email IDs).
 - Run \`hledger -f .hledger.journal check\` after editing.
-- Notify only when the user must act (a charge that looks wrong or fraudulent, a failed payment, a bill or renewal due soon), not for routine transactions.
+- Alert only for needed financial action, such as a suspicious charge, failed payment or upcoming bill. Check existing chats for the same event first. Skip repeats and append material updates to the existing thread rather than creating a duplicate.
 
 End with a short reply: one line per email you acted on and what you did, or "Nothing to record."`;
 
